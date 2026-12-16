@@ -1,8 +1,15 @@
-
+import { getToken } from "./auth";
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000";
 
 export function getApiUrl() {
   return API_URL;
+}
+function authHeaders() {
+  const token = getToken();
+
+  return token
+    ? { Authorization: `Bearer ${token}` }
+    : {};
 }
 
 async function parseResponse(response, fallbackMessage) {
@@ -27,6 +34,7 @@ export async function analyzeFile(file) {
 
   const response = await fetch(`${API_URL}/analyze`, {
     method: "POST",
+    headers: authHeaders(),
     body: formData,
   });
 
@@ -35,6 +43,7 @@ export async function analyzeFile(file) {
 
 export async function fetchDatasets() {
   const response = await fetch(`${API_URL}/datasets`, {
+    headers: authHeaders(),
     cache: "no-store",
   });
 
@@ -43,6 +52,7 @@ export async function fetchDatasets() {
 
 export async function fetchDatasetReport(datasetId) {
   const response = await fetch(`${API_URL}/datasets/${datasetId}/report`, {
+    headers: authHeaders(),
     cache: "no-store",
   });
 
@@ -52,6 +62,7 @@ export async function fetchDatasetReport(datasetId) {
 export async function deleteDataset(datasetId) {
   const response = await fetch(`${API_URL}/datasets/${datasetId}`, {
     method: "DELETE",
+    headers: authHeaders(),
   });
 
   return parseResponse(response, "Could not delete dataset.");
