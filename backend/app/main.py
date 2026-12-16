@@ -198,6 +198,7 @@ def get_me(
 @app.post("/analyze")
 async def analyze_file(
     file: UploadFile = File(...),
+    current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     filename = file.filename or ""
@@ -228,20 +229,11 @@ async def analyze_file(
 
         report = generate_report(df)
 
-        # Find the temporary development user
-        dev_user = db.query(User).filter(
-            User.email == "dev@datacheck.local"
-        ).first()
-
-        if not dev_user:
-            raise HTTPException(
-                status_code=500,
-                detail="Development user not found. Run python -m app.seed"
-            )
+        
 
         # Save dataset metadata
         dataset = Dataset(
-            user_id=dev_user.id,
+            user_id=current_user.id,
             filename=filename,
             file_format=extension,
             file_size_bytes=len(contents),
@@ -413,21 +405,15 @@ async def clean_download(
         )
 
 
+
 @app.get("/datasets")
-def get_datasets(db: Session = Depends(get_db)):
-    dev_user = db.query(User).filter(
-        User.email == "dev@datacheck.local"
-    ).first()
-
-    if not dev_user:
-        raise HTTPException(
-            status_code=404,
-            detail="Development user not found."
-        )
-
+def get_datasets(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
     datasets = (
         db.query(Dataset)
-        .filter(Dataset.user_id == dev_user.id)
+        .filter(Dataset.user_id == current_user.id)
         .order_by(Dataset.created_at.desc())
         .all()
     )
@@ -447,25 +433,23 @@ def get_datasets(db: Session = Depends(get_db)):
     ]
 
 
+
 @app.get("/datasets/{dataset_id}")
 def get_dataset(
     dataset_id: int,
+    current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    dev_user = db.query(User).filter(
-        User.email == "dev@datacheck.local"
-    ).first()
-
-    if not dev_user:
-        raise HTTPException(status_code=404, detail="User not found.")
-
     dataset = db.query(Dataset).filter(
         Dataset.id == dataset_id,
-        Dataset.user_id == dev_user.id,
+        Dataset.user_id == current_user.id,
     ).first()
 
     if not dataset:
-        raise HTTPException(status_code=404, detail="Dataset not found.")
+        raise HTTPException(
+            status_code=404,
+            detail="Dataset not found."
+        )
 
     return {
         "id": dataset.id,
@@ -479,35 +463,36 @@ def get_dataset(
     }
 
 
+
 @app.get("/datasets/{dataset_id}/report")
 def get_dataset_report(
     dataset_id: int,
+    current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    dev_user = db.query(User).filter(
-        User.email == "dev@datacheck.local"
-    ).first()
-
-    if not dev_user:
-        raise HTTPException(status_code=404, detail="User not found.")
-
     dataset = db.query(Dataset).filter(
         Dataset.id == dataset_id,
-        Dataset.user_id == dev_user.id,
+        Dataset.user_id == current_user.id,
     ).first()
 
     if not dataset:
-        raise HTTPException(status_code=404, detail="Dataset not found.")
+        raise HTTPException(
+            status_code=404,
+            detail="Dataset not found."
+        )
 
     report = (
         db.query(AnalysisReport)
-        .filter(AnalysisReport.dataset_id == dataset_id)
+        .filter(AnalysisReport.dataset_id == dataset.id)
         .order_by(AnalysisReport.created_at.desc())
         .first()
     )
 
     if not report:
-        raise HTTPException(status_code=404, detail="Analysis report not found.")
+        raise HTTPException(
+            status_code=404,
+            detail="Analysis report not found."
+        )
 
     return {
         "dataset_id": dataset.id,
@@ -516,25 +501,23 @@ def get_dataset_report(
     }
 
 
+
 @app.delete("/datasets/{dataset_id}")
 def delete_dataset(
     dataset_id: int,
+    current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    dev_user = db.query(User).filter(
-        User.email == "dev@datacheck.local"
-    ).first()
-
-    if not dev_user:
-        raise HTTPException(status_code=404, detail="User not found.")
-
     dataset = db.query(Dataset).filter(
         Dataset.id == dataset_id,
-        Dataset.user_id == dev_user.id,
+        Dataset.user_id == current_user.id,
     ).first()
 
     if not dataset:
-        raise HTTPException(status_code=404, detail="Dataset not found.")
+        raise HTTPException(
+            status_code=404,
+            detail="Dataset not found."
+        )
 
     db.delete(dataset)
     db.commit()
