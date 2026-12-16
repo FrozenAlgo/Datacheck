@@ -1,6 +1,6 @@
 
 "use client";
-
+import { useWorkspace } from "@/components/workspace/WorkspaceProvider";
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -8,7 +8,7 @@ import { registerUser, loginUser } from "@/lib/auth";
 
 export default function RegisterPage() {
     const router = useRouter();
-
+    const { clearWorkspace } = useWorkspace();
     const [fullName, setFullName] = useState("");
     const [email, setEmail] = useState("");
     const [password, setPassword] = useState("");
@@ -24,6 +24,8 @@ export default function RegisterPage() {
         try {
             await registerUser(fullName, email, password);
             await loginUser(email, password);
+
+            clearWorkspace();
 
             router.push("/overview");
             router.refresh();
