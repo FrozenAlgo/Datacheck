@@ -1,7 +1,24 @@
+
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000";
 
 export function getApiUrl() {
   return API_URL;
+}
+
+async function parseResponse(response, fallbackMessage) {
+  let data;
+
+  try {
+    data = await response.json();
+  } catch {
+    throw new Error(fallbackMessage);
+  }
+
+  if (!response.ok) {
+    throw new Error(data.detail || fallbackMessage);
+  }
+
+  return data;
 }
 
 export async function analyzeFile(file) {
@@ -13,13 +30,31 @@ export async function analyzeFile(file) {
     body: formData,
   });
 
-  const data = await response.json();
+  return parseResponse(response, "Analysis failed.");
+}
 
-  if (!response.ok) {
-    throw new Error(data.detail || "Analysis failed.");
-  }
+export async function fetchDatasets() {
+  const response = await fetch(`${API_URL}/datasets`, {
+    cache: "no-store",
+  });
 
-  return data;
+  return parseResponse(response, "Could not load datasets.");
+}
+
+export async function fetchDatasetReport(datasetId) {
+  const response = await fetch(`${API_URL}/datasets/${datasetId}/report`, {
+    cache: "no-store",
+  });
+
+  return parseResponse(response, "Could not load the analysis report.");
+}
+
+export async function deleteDataset(datasetId) {
+  const response = await fetch(`${API_URL}/datasets/${datasetId}`, {
+    method: "DELETE",
+  });
+
+  return parseResponse(response, "Could not delete dataset.");
 }
 
 export async function previewCleaning(file, options) {
@@ -30,13 +65,7 @@ export async function previewCleaning(file, options) {
     body: formData,
   });
 
-  const data = await response.json();
-
-  if (!response.ok) {
-    throw new Error(data.detail || "Cleaning preview failed.");
-  }
-
-  return data;
+  return parseResponse(response, "Cleaning preview failed.");
 }
 
 export async function downloadCleanedFile(file, options) {
@@ -49,12 +78,14 @@ export async function downloadCleanedFile(file, options) {
 
   if (!response.ok) {
     let detail = "Download failed.";
+
     try {
       const data = await response.json();
       detail = data.detail || detail;
     } catch {
-      /* ignore */
+      /* Ignore invalid JSON responses. */
     }
+
     throw new Error(detail);
   }
 
@@ -63,19 +94,32 @@ export async function downloadCleanedFile(file, options) {
 
 function buildCleaningFormData(file, options = {}) {
   const formData = new FormData();
+
   formData.append("file", file);
-  formData.append("remove_duplicates", String(options.removeDuplicates ?? true));
+  formData.append(
+    "remove_duplicates",
+    String(options.removeDuplicates ?? true)
+  );
   formData.append("missing_strategy", options.missingStrategy ?? "none");
   formData.append("constant_value", options.constantValue ?? "Unknown");
-  formData.append("trim_whitespace", String(options.trimWhitespace ?? false));
-  formData.append("drop_columns", JSON.stringify(options.dropColumns ?? []));
+  formData.append(
+    "trim_whitespace",
+    String(options.trimWhitespace ?? false)
+  );
+  formData.append(
+    "drop_columns",
+    JSON.stringify(options.dropColumns ?? [])
+  );
+
   return formData;
 }
 
 export function formatError(err) {
   if (!err) return "Something went wrong.";
+
   if (err.message === "Failed to fetch") {
     return "Cannot connect to DataCheck backend. Make sure FastAPI is running on port 8000.";
   }
+
   return err.message || String(err);
 }
