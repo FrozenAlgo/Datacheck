@@ -21,6 +21,17 @@ from app.analyzer import generate_report
 from app.database import get_db
 from app.models import User, Dataset, AnalysisReport
 
+import re
+from pydantic import BaseModel, Field
+from fastapi.security import OAuth2PasswordRequestForm
+
+from app.security import (
+    hash_password,
+    verify_password,
+    create_access_token,
+    get_current_user,
+)
+
 
 def parse_drop_columns(value):
     """Accept JSON lists, Python-style lists, or comma-separated names."""
@@ -58,7 +69,10 @@ app = FastAPI(
     description="A data quality and cleaning platform.",
     version="0.1.0",
 )
-
+class RegisterRequest(BaseModel):
+    full_name: str = Field(min_length=2, max_length=150)
+    email: str = Field(min_length=5, max_length=255)
+    password: str = Field(min_length=8, max_length=128)
 
 app.add_middleware(
     CORSMiddleware,
@@ -82,6 +96,102 @@ def health_check():
     return {
         "status": "healthy",
         "application": "DataCheck",
+    }
+
+
+@app.post("/auth/register", status_code=201)
+def register_user(
+    data: RegisterRequest,
+    db: Session = Depends(get_db),
+):
+    email = data.email.strip().lower()
+
+    if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
+        raise HTTPException(
+            status_code=400,
+            detail="Please enter a valid email address.",
+        )
+
+    existing_user = db.query(User).filter(
+        User.email == email
+    ).first()
+
+    if existing_user:
+        raise HTTPException(
+            status_code=409,
+            detail="An account with this email already exists.",
+        )
+
+    user = User(
+        full_name=data.full_name.strip(),
+        email=email,
+        password_hash=hash_password(data.password),
+    )
+
+    try:
+        db.add(user)
+        db.commit()
+        db.refresh(user)
+    except Exception:
+        db.rollback()
+        raise HTTPException(
+            status_code=500,
+            detail="Could not create your account.",
+        )
+
+    return {
+        "message": "Account created successfully.",
+        "user": {
+            "id": user.id,
+            "full_name": user.full_name,
+            "email": user.email,
+        },
+    }
+
+
+@app.post("/auth/login")
+def login_user(
+    form_data: OAuth2PasswordRequestForm = Depends(),
+    db: Session = Depends(get_db),
+):
+    email = form_data.username.strip().lower()
+
+    user = db.query(User).filter(
+        User.email == email
+    ).first()
+
+    if (
+        not user
+        or not user.is_active
+        or not verify_password(form_data.password, user.password_hash)
+    ):
+        raise HTTPException(
+            status_code=401,
+            detail="Incorrect email or password.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    token = create_access_token(user.id)
+
+    return {
+        "access_token": token,
+        "token_type": "bearer",
+        "user": {
+            "id": user.id,
+            "full_name": user.full_name,
+            "email": user.email,
+        },
+    }
+
+
+@app.get("/auth/me")
+def get_me(
+    current_user: User = Depends(get_current_user),
+):
+    return {
+        "id": current_user.id,
+        "full_name": current_user.full_name,
+        "email": current_user.email,
     }
 
 
