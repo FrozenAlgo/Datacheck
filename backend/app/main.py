@@ -255,6 +255,7 @@ async def analyze_file(
         db.commit()
 
         return {
+            "dataset_id": dataset.id,
             "filename": filename,
             "report": report
         }
