@@ -4,3 +4,7 @@ pandas
 numpy
 python-multipart
 openpyxl
+sqlalchemy
+psycopg[binary]
+alembic
+python-dotenv

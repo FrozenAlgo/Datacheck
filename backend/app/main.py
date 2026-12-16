@@ -1,14 +1,26 @@
+
 import ast
 import json
-from fastapi.middleware.cors import CORSMiddleware
+from io import BytesIO, StringIO
 
 import pandas as pd
-from fastapi import FastAPI, UploadFile, File, HTTPException, Form
+from fastapi import (
+    FastAPI,
+    UploadFile,
+    File,
+    HTTPException,
+    Form,
+    Depends,
+)
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
-from io import BytesIO, StringIO
-from app.cleaner import clean_dataframe
+from sqlalchemy.orm import Session
 
+from app.cleaner import clean_dataframe
 from app.analyzer import generate_report
+from app.database import get_db
+from app.models import User, Dataset, AnalysisReport
+
 
 def parse_drop_columns(value):
     """Accept JSON lists, Python-style lists, or comma-separated names."""
@@ -24,7 +36,6 @@ def parse_drop_columns(value):
         try:
             columns = ast.literal_eval(value)
         except (ValueError, SyntaxError):
-            # Also accept: label, sender
             columns = [
                 column.strip()
                 for column in value.split(",")
@@ -33,7 +44,7 @@ def parse_drop_columns(value):
 
     if not isinstance(columns, list):
         raise ValueError(
-            "Enter column names as a list, e.g. [\"label\"]."
+            'Enter column names as a list, e.g. ["label"].'
         )
 
     if not all(isinstance(column, str) for column in columns):
@@ -47,6 +58,7 @@ app = FastAPI(
     description="A data quality and cleaning platform.",
     version="0.1.0",
 )
+
 
 app.add_middleware(
     CORSMiddleware,
@@ -74,7 +86,10 @@ def health_check():
 
 
 @app.post("/analyze")
-async def analyze_file(file: UploadFile = File(...)):
+async def analyze_file(
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+):
     filename = file.filename or ""
     extension = filename.lower().rsplit(".", 1)[-1]
 
@@ -90,7 +105,10 @@ async def analyze_file(file: UploadFile = File(...)):
         if extension == "csv":
             df = pd.read_csv(BytesIO(contents))
         else:
-            df = pd.read_excel(BytesIO(contents), engine="openpyxl")
+            df = pd.read_excel(
+                BytesIO(contents),
+                engine="openpyxl"
+            )
 
         if df.empty:
             raise HTTPException(
@@ -100,19 +118,56 @@ async def analyze_file(file: UploadFile = File(...)):
 
         report = generate_report(df)
 
+        # Find the temporary development user
+        dev_user = db.query(User).filter(
+            User.email == "dev@datacheck.local"
+        ).first()
+
+        if not dev_user:
+            raise HTTPException(
+                status_code=500,
+                detail="Development user not found. Run python -m app.seed"
+            )
+
+        # Save dataset metadata
+        dataset = Dataset(
+            user_id=dev_user.id,
+            filename=filename,
+            file_format=extension,
+            file_size_bytes=len(contents),
+            row_count=len(df),
+            column_count=len(df.columns),
+        )
+
+        db.add(dataset)
+        db.flush()
+
+        # Save complete analysis report
+        analysis = AnalysisReport(
+            dataset_id=dataset.id,
+            quality_score=None,
+            report_data=report,
+        )
+
+        db.add(analysis)
+        db.commit()
+
         return {
             "filename": filename,
             "report": report
         }
 
     except HTTPException:
+        db.rollback()
         raise
 
     except Exception as error:
+        db.rollback()
         raise HTTPException(
             status_code=400,
             detail=f"Could not process file: {str(error)}"
         )
+
 
 def load_dataframe(contents, filename):
     extension = filename.lower().rsplit(".", 1)[-1]
@@ -132,7 +187,6 @@ def load_dataframe(contents, filename):
     )
 
 
-
 @app.post("/clean/preview")
 async def clean_preview(
     file: UploadFile = File(...),
@@ -149,7 +203,10 @@ async def clean_preview(
         try:
             selected_columns = parse_drop_columns(drop_columns)
         except ValueError as error:
-            raise HTTPException(status_code=400, detail=str(error))
+            raise HTTPException(
+                status_code=400,
+                detail=str(error)
+            )
 
         cleaned_df, summary = clean_dataframe(
             df,
@@ -173,8 +230,13 @@ async def clean_preview(
 
     except HTTPException:
         raise
+
     except ValueError as error:
-        raise HTTPException(status_code=400, detail=str(error))
+        raise HTTPException(
+            status_code=400,
+            detail=str(error)
+        )
+
     except Exception:
         raise HTTPException(
             status_code=400,
@@ -198,7 +260,10 @@ async def clean_download(
         try:
             selected_columns = parse_drop_columns(drop_columns)
         except ValueError as error:
-            raise HTTPException(status_code=400, detail=str(error))
+            raise HTTPException(
+                status_code=400,
+                detail=str(error)
+            )
 
         cleaned_df, _ = clean_dataframe(
             df,
@@ -224,10 +289,147 @@ async def clean_download(
 
     except HTTPException:
         raise
+
     except ValueError as error:
-        raise HTTPException(status_code=400, detail=str(error))
+        raise HTTPException(
+            status_code=400,
+            detail=str(error)
+        )
+
     except Exception:
         raise HTTPException(
             status_code=400,
             detail="Cleaning download failed. Check the uploaded file and options."
         )
+
+
+@app.get("/datasets")
+def get_datasets(db: Session = Depends(get_db)):
+    dev_user = db.query(User).filter(
+        User.email == "dev@datacheck.local"
+    ).first()
+
+    if not dev_user:
+        raise HTTPException(
+            status_code=404,
+            detail="Development user not found."
+        )
+
+    datasets = (
+        db.query(Dataset)
+        .filter(Dataset.user_id == dev_user.id)
+        .order_by(Dataset.created_at.desc())
+        .all()
+    )
+
+    return [
+        {
+            "id": dataset.id,
+            "filename": dataset.filename,
+            "file_format": dataset.file_format,
+            "file_size_bytes": dataset.file_size_bytes,
+            "row_count": dataset.row_count,
+            "column_count": dataset.column_count,
+            "created_at": dataset.created_at.isoformat()
+            if dataset.created_at else None,
+        }
+        for dataset in datasets
+    ]
+
+
+@app.get("/datasets/{dataset_id}")
+def get_dataset(
+    dataset_id: int,
+    db: Session = Depends(get_db),
+):
+    dev_user = db.query(User).filter(
+        User.email == "dev@datacheck.local"
+    ).first()
+
+    if not dev_user:
+        raise HTTPException(status_code=404, detail="User not found.")
+
+    dataset = db.query(Dataset).filter(
+        Dataset.id == dataset_id,
+        Dataset.user_id == dev_user.id,
+    ).first()
+
+    if not dataset:
+        raise HTTPException(status_code=404, detail="Dataset not found.")
+
+    return {
+        "id": dataset.id,
+        "filename": dataset.filename,
+        "file_format": dataset.file_format,
+        "file_size_bytes": dataset.file_size_bytes,
+        "row_count": dataset.row_count,
+        "column_count": dataset.column_count,
+        "created_at": dataset.created_at.isoformat()
+        if dataset.created_at else None,
+    }
+
+
+@app.get("/datasets/{dataset_id}/report")
+def get_dataset_report(
+    dataset_id: int,
+    db: Session = Depends(get_db),
+):
+    dev_user = db.query(User).filter(
+        User.email == "dev@datacheck.local"
+    ).first()
+
+    if not dev_user:
+        raise HTTPException(status_code=404, detail="User not found.")
+
+    dataset = db.query(Dataset).filter(
+        Dataset.id == dataset_id,
+        Dataset.user_id == dev_user.id,
+    ).first()
+
+    if not dataset:
+        raise HTTPException(status_code=404, detail="Dataset not found.")
+
+    report = (
+        db.query(AnalysisReport)
+        .filter(AnalysisReport.dataset_id == dataset_id)
+        .order_by(AnalysisReport.created_at.desc())
+        .first()
+    )
+
+    if not report:
+        raise HTTPException(status_code=404, detail="Analysis report not found.")
+
+    return {
+        "dataset_id": dataset.id,
+        "filename": dataset.filename,
+        "report": report.report_data,
+    }
+
+
+@app.delete("/datasets/{dataset_id}")
+def delete_dataset(
+    dataset_id: int,
+    db: Session = Depends(get_db),
+):
+    dev_user = db.query(User).filter(
+        User.email == "dev@datacheck.local"
+    ).first()
+
+    if not dev_user:
+        raise HTTPException(status_code=404, detail="User not found.")
+
+    dataset = db.query(Dataset).filter(
+        Dataset.id == dataset_id,
+        Dataset.user_id == dev_user.id,
+    ).first()
+
+    if not dataset:
+        raise HTTPException(status_code=404, detail="Dataset not found.")
+
+    db.delete(dataset)
+    db.commit()
+
+    return {
+        "message": "Dataset deleted successfully.",
+        "dataset_id": dataset_id,
+    }
