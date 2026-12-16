@@ -1,11 +1,24 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { previewCleaning, downloadCleanedFile, formatError } from "@/lib/api";
+import { useWorkspace } from "@/components/workspace/WorkspaceProvider";
 import Badge from "@/components/ui/Badge";
+import { formatNumber } from "@/lib/report-utils";
 
 export default function CleaningPage() {
-  const [file, setFile] = useState(null);
+  const {
+    file: workspaceFile,
+    filename,
+    report,
+    setFile,
+    setCleaningResult,
+    cleanSummary,
+    cleanPreview,
+  } = useWorkspace();
+
+  const [localFile, setLocalFile] = useState(null);
   const [removeDuplicates, setRemoveDuplicates] = useState(true);
   const [missingStrategy, setMissingStrategy] = useState("none");
   const [constantValue, setConstantValue] = useState("Unknown");
@@ -13,8 +26,13 @@ export default function CleaningPage() {
   const [dropColumnsText, setDropColumnsText] = useState("");
   const [cleaning, setCleaning] = useState(false);
   const [downloading, setDownloading] = useState(false);
-  const [result, setResult] = useState(null);
   const [error, setError] = useState("");
+
+  const activeFile = localFile || workspaceFile;
+
+  // Suggest drop columns that are constant from report
+  const suggestedDrops =
+    report?.columns?.filter((c) => c.is_constant).map((c) => c.name) || [];
 
   function options() {
     const dropColumns = dropColumnsText
@@ -31,16 +49,19 @@ export default function CleaningPage() {
   }
 
   async function handlePreview() {
-    if (!file) {
-      setError("Upload a dataset first.");
+    if (!activeFile) {
+      setError(
+        filename
+          ? "Re-select the original file to run cleaning (files cannot be restored after refresh)."
+          : "Upload a dataset first."
+      );
       return;
     }
     setCleaning(true);
     setError("");
-    setResult(null);
     try {
-      const data = await previewCleaning(file, options());
-      setResult(data);
+      const data = await previewCleaning(activeFile, options());
+      setCleaningResult(data.summary, data.preview || []);
     } catch (err) {
       setError(formatError(err));
     } finally {
@@ -49,18 +70,26 @@ export default function CleaningPage() {
   }
 
   async function handleDownload() {
-    if (!file) {
-      setError("Upload a dataset first.");
+    if (!activeFile) {
+      setError(
+        filename
+          ? "Re-select the original file to download cleaned output."
+          : "Upload a dataset first."
+      );
       return;
     }
     setDownloading(true);
     setError("");
     try {
-      const blob = await downloadCleanedFile(file, options());
+      const blob = await downloadCleanedFile(activeFile, options());
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = (file.name || "cleaned").replace(/\.(csv|xlsx)$/i, "") + "_cleaned.csv";
+      const baseName = (activeFile.name || filename || "cleaned").replace(
+        /\.(csv|xlsx)$/i,
+        ""
+      );
+      a.download = `${baseName}_cleaned.csv`;
       a.click();
       URL.revokeObjectURL(url);
     } catch (err) {
@@ -70,17 +99,35 @@ export default function CleaningPage() {
     }
   }
 
-  const summary = result?.summary;
-  const preview = result?.preview || [];
+  const summary = cleanSummary;
+  const preview = cleanPreview || [];
 
   return (
     <div className="flex flex-col gap-4">
-      <section className="pb-3 border-b border-outline-variant">
-        <h2 className="font-headline text-2xl font-semibold text-on-surface">Data Cleaning</h2>
-        <p className="text-[14px] text-on-surface-variant mt-1">
-          Choose cleaning actions, preview the impact, then download a clean CSV.
-        </p>
+      <section className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-3 border-b border-outline-variant">
+        <div>
+          <h2 className="font-headline text-2xl font-semibold text-on-surface">Data Cleaning</h2>
+          <p className="text-[14px] text-on-surface-variant mt-1">
+            Choose cleaning actions, preview the impact, then download a clean CSV.
+          </p>
+        </div>
+        <Link
+          href="/analysis"
+          className="inline-flex items-center gap-2 px-3 py-2 rounded-md border border-outline-variant text-[13px] font-medium text-on-surface hover:border-primary"
+        >
+          <span className="material-symbols-outlined text-[18px]">analytics</span>
+          Back to analysis
+        </Link>
       </section>
+
+      {report && (
+        <div className="p-3 rounded-md bg-secondary-container text-on-secondary-container text-[13px]">
+          Working from analysis of <span className="font-mono font-medium">{filename || "dataset"}</span>
+          {" · "}
+          {formatNumber(report.total_rows)} rows · {formatNumber(report.duplicate_rows)} duplicates ·{" "}
+          {formatNumber(report.total_missing_values)} missing
+        </div>
+      )}
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
         <section className="lg:col-span-5 p-5 rounded-xl bg-surface-container-lowest border border-outline-variant shadow-[var(--shadow-sm)] flex flex-col gap-4">
@@ -90,21 +137,38 @@ export default function CleaningPage() {
               type="file"
               accept=".csv,.xlsx"
               onChange={(e) => {
-                setFile(e.target.files?.[0] || null);
-                setResult(null);
+                const f = e.target.files?.[0] || null;
+                setLocalFile(f);
+                setFile(f);
                 setError("");
               }}
               className="block w-full text-[13px] text-on-surface file:mr-3 file:px-3 file:py-2 file:rounded-md file:border-0 file:bg-primary-container file:text-on-primary-container file:text-[13px] file:font-medium"
             />
           </label>
 
+          {activeFile && (
+            <p className="font-mono text-[12px] text-on-surface-variant">
+              {activeFile.name} · {(activeFile.size / (1024 * 1024)).toFixed(2)} MB
+            </p>
+          )}
+
           <label className="flex items-center gap-2 text-[13px] text-on-surface">
-            <input type="checkbox" checked={removeDuplicates} onChange={(e) => setRemoveDuplicates(e.target.checked)} className="rounded border-outline-variant text-primary focus:ring-primary" />
+            <input
+              type="checkbox"
+              checked={removeDuplicates}
+              onChange={(e) => setRemoveDuplicates(e.target.checked)}
+              className="rounded border-outline-variant text-primary focus:ring-primary"
+            />
             Remove exact duplicate rows
           </label>
 
           <label className="flex items-center gap-2 text-[13px] text-on-surface">
-            <input type="checkbox" checked={trimWhitespace} onChange={(e) => setTrimWhitespace(e.target.checked)} className="rounded border-outline-variant text-primary focus:ring-primary" />
+            <input
+              type="checkbox"
+              checked={trimWhitespace}
+              onChange={(e) => setTrimWhitespace(e.target.checked)}
+              className="rounded border-outline-variant text-primary focus:ring-primary"
+            />
             Trim whitespace on text columns
           </label>
 
@@ -135,20 +199,31 @@ export default function CleaningPage() {
           )}
 
           <label className="flex flex-col gap-1.5">
-            <span className="text-[13px] font-medium text-on-surface-variant">Drop columns (comma-separated)</span>
+            <span className="text-[13px] font-medium text-on-surface-variant">
+              Drop columns (comma-separated)
+            </span>
             <input
               value={dropColumnsText}
               onChange={(e) => setDropColumnsText(e.target.value)}
               placeholder="e.g. id, notes"
               className="rounded-md border border-outline-variant bg-surface-container-low px-3 py-2 text-[13px] text-on-surface focus:border-primary focus:outline-none"
             />
+            {suggestedDrops.length > 0 && (
+              <button
+                type="button"
+                className="text-left text-[12px] text-secondary hover:underline"
+                onClick={() => setDropColumnsText(suggestedDrops.join(", "))}
+              >
+                Suggest constant columns: {suggestedDrops.join(", ")}
+              </button>
+            )}
           </label>
 
           <div className="flex flex-wrap gap-2 pt-1">
             <button
               type="button"
               onClick={handlePreview}
-              disabled={cleaning || !file}
+              disabled={cleaning || !activeFile}
               className="inline-flex items-center gap-2 px-4 py-2 rounded-md bg-primary text-on-primary text-[13px] font-medium hover:opacity-90 disabled:opacity-50"
             >
               {cleaning ? "Previewing…" : "Preview cleaning"}
@@ -156,7 +231,7 @@ export default function CleaningPage() {
             <button
               type="button"
               onClick={handleDownload}
-              disabled={downloading || !file}
+              disabled={downloading || !activeFile}
               className="inline-flex items-center gap-2 px-4 py-2 rounded-md border border-outline-variant text-on-surface text-[13px] font-medium hover:border-primary disabled:opacity-50"
             >
               {downloading ? "Downloading…" : "Download cleaned CSV"}
@@ -164,15 +239,19 @@ export default function CleaningPage() {
           </div>
 
           {error && (
-            <div className="p-3 rounded-md bg-error-container text-on-error-container text-[13px]">{error}</div>
+            <div className="p-3 rounded-md bg-error-container text-on-error-container text-[13px]">
+              {error}
+            </div>
           )}
         </section>
 
         <section className="lg:col-span-7 p-5 rounded-xl bg-surface-container-lowest border border-outline-variant shadow-[var(--shadow-sm)] flex flex-col gap-4 min-h-[320px]">
-          {!result && (
+          {!summary && (
             <div className="flex-1 flex flex-col items-center justify-center text-center gap-2 text-on-surface-variant">
               <span className="material-symbols-outlined text-[32px]">cleaning_services</span>
-              <p className="text-[14px]">Run a preview to see before/after summary and sample rows.</p>
+              <p className="text-[14px]">
+                Run a preview to see before/after summary and sample rows.
+              </p>
             </div>
           )}
 
@@ -186,9 +265,14 @@ export default function CleaningPage() {
                 ["Duplicates after", summary.duplicates_after],
                 ["Columns after", summary.columns_after],
               ].map(([label, value]) => (
-                <div key={label} className="p-3 rounded-md bg-surface-container-low border border-outline-variant">
+                <div
+                  key={label}
+                  className="p-3 rounded-md bg-surface-container-low border border-outline-variant"
+                >
                   <p className="text-[11px] text-on-surface-variant">{label}</p>
-                  <p className="font-headline text-lg font-semibold tabular-nums text-on-surface">{value ?? "—"}</p>
+                  <p className="font-headline text-lg font-semibold tabular-nums text-on-surface">
+                    {formatNumber(value)}
+                  </p>
                 </div>
               ))}
             </div>
@@ -197,7 +281,9 @@ export default function CleaningPage() {
           {summary?.cleaning_log?.length > 0 && (
             <div className="flex flex-wrap gap-2">
               {summary.cleaning_log.map((step, i) => (
-                <Badge key={i} variant="secondary">{step.operation}</Badge>
+                <Badge key={i} variant="secondary">
+                  {step.operation}
+                </Badge>
               ))}
             </div>
           )}
@@ -209,7 +295,10 @@ export default function CleaningPage() {
                 <thead>
                   <tr className="border-b border-outline-variant bg-surface-container-low">
                     {Object.keys(preview[0]).map((col) => (
-                      <th key={col} className="px-3 py-2 text-[11px] font-medium text-on-surface-variant uppercase whitespace-nowrap">
+                      <th
+                        key={col}
+                        className="px-3 py-2 text-[11px] font-medium text-on-surface-variant uppercase whitespace-nowrap"
+                      >
                         {col}
                       </th>
                     ))}
@@ -219,7 +308,10 @@ export default function CleaningPage() {
                   {preview.map((row, idx) => (
                     <tr key={idx} className="hover:bg-surface-container-low">
                       {Object.values(row).map((val, cidx) => (
-                        <td key={cidx} className="px-3 py-2 text-on-surface-variant whitespace-nowrap">
+                        <td
+                          key={cidx}
+                          className="px-3 py-2 text-on-surface-variant whitespace-nowrap"
+                        >
                           {val === null || val === undefined ? "—" : String(val)}
                         </td>
                       ))}

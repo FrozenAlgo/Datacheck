@@ -1,27 +1,47 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { analyzeFile, formatError } from "@/lib/api";
+import { useWorkspace } from "@/components/workspace/WorkspaceProvider";
 import Badge from "@/components/ui/Badge";
 import StatCard from "@/components/ui/StatCard";
+import MissingBarChart from "@/components/charts/MissingBarChart";
+import TypeMixChart from "@/components/charts/TypeMixChart";
+import {
+  formatNumber,
+  missingByColumnFromReport,
+  qualityScoreFromReport,
+  typeMixFromReport,
+} from "@/lib/report-utils";
 
 export default function AnalysisPage() {
-  const [file, setFile] = useState(null);
-  const [report, setReport] = useState(null);
+  const {
+    file: workspaceFile,
+    filename,
+    report: workspaceReport,
+    setFile,
+    setAnalysisResult,
+  } = useWorkspace();
+
+  const [localFile, setLocalFile] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
+  const activeFile = localFile || workspaceFile;
+  const report = workspaceReport;
+
   async function handleAnalyze() {
-    if (!file) {
+    if (!activeFile) {
       setError("Please select a CSV or Excel file first.");
       return;
     }
     setLoading(true);
     setError("");
-    setReport(null);
     try {
-      const data = await analyzeFile(file);
-      setReport(data.report ?? data);
+      const data = await analyzeFile(activeFile);
+      const nextReport = data.report ?? data;
+      setAnalysisResult(activeFile, nextReport);
     } catch (err) {
       setError(formatError(err));
     } finally {
@@ -29,8 +49,10 @@ export default function AnalysisPage() {
     }
   }
 
-  const columns = report?.columns || report?.column_profiles || [];
-  const summary = report?.summary || report;
+  const columns = report?.columns || [];
+  const missingChart = missingByColumnFromReport(report);
+  const typeMix = typeMixFromReport(report);
+  const quality = qualityScoreFromReport(report);
 
   return (
     <div className="flex flex-col gap-4">
@@ -41,6 +63,15 @@ export default function AnalysisPage() {
             Upload a CSV or Excel file to profile column types, missing values, and duplicates.
           </p>
         </div>
+        {report && (
+          <Link
+            href="/cleaning"
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-md bg-primary-container text-on-primary-container text-[13px] font-medium hover:opacity-90"
+          >
+            <span className="material-symbols-outlined text-[18px]">cleaning_services</span>
+            Continue to cleaning
+          </Link>
+        )}
       </section>
 
       <section className="p-5 rounded-xl bg-surface-container-lowest border border-outline-variant shadow-[var(--shadow-sm)] flex flex-col gap-4">
@@ -51,17 +82,18 @@ export default function AnalysisPage() {
               type="file"
               accept=".csv,.xlsx"
               onChange={(e) => {
-                setFile(e.target.files?.[0] || null);
+                const f = e.target.files?.[0] || null;
+                setLocalFile(f);
+                setFile(f);
                 setError("");
-                setReport(null);
               }}
-              className="block w-full text-[13px] text-on-surface file:mr-3 file:px-3 file:py-2 file:rounded-md file:border-0 file:bg-primary-container file:text-on-primary-container file:text-[13px] file:font-medium hover:file:opacity-90"
+              className="block w-full text-[13px] text-on-surface file:mr-3 file:px-3 file:py-2 file:rounded-md file:border-0 file:bg-primary-container file:text-on-primary-container file:text-[13px] file:font-medium hover:file:opacity-85 hover:file:bg-primary-container/70 hover:file:transition-all hover:file:duration-300 "
             />
           </label>
           <button
             type="button"
             onClick={handleAnalyze}
-            disabled={loading || !file}
+            disabled={loading || !activeFile}
             className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-md bg-primary text-on-primary text-[13px] font-medium hover:opacity-90 disabled:opacity-50 transition-opacity"
           >
             <span className="material-symbols-outlined text-[18px]">analytics</span>
@@ -69,9 +101,15 @@ export default function AnalysisPage() {
           </button>
         </div>
 
-        {file && (
+        {activeFile && (
           <p className="font-mono text-[12px] text-on-surface-variant">
-            Selected: {file.name} · {(file.size / (1024 * 1024)).toFixed(2)} MB
+            Selected: {activeFile.name} · {(activeFile.size / (1024 * 1024)).toFixed(2)} MB
+          </p>
+        )}
+        {!activeFile && filename && report && (
+          <p className="text-[13px] text-warning">
+            Report for <span className="font-mono">{filename}</span> is restored from this session.
+            Re-select the file to run analysis or cleaning again.
           </p>
         )}
 
@@ -84,42 +122,68 @@ export default function AnalysisPage() {
 
       {report && (
         <>
-          <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-            <StatCard
-              label="Rows"
-              value={(summary?.row_count ?? summary?.rows ?? "—").toLocaleString?.() ?? summary?.row_count ?? "—"}
-              icon="table_rows"
-            />
-            <StatCard
-              label="Columns"
-              value={summary?.column_count ?? summary?.columns ?? columns.length ?? "—"}
-              icon="view_column"
-            />
+          <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-4">
+            <StatCard label="Rows" value={formatNumber(report.total_rows)} icon="table_rows" />
+            <StatCard label="Columns" value={formatNumber(report.total_columns)} icon="view_column" />
             <StatCard
               label="Duplicate rows"
-              value={(summary?.duplicate_rows ?? summary?.duplicates ?? 0).toLocaleString?.() ?? "0"}
+              value={formatNumber(report.duplicate_rows)}
               icon="content_copy"
               detailTone="warning"
             />
             <StatCard
               label="Missing values"
-              value={(summary?.total_missing ?? summary?.missing_values ?? 0).toLocaleString?.() ?? "0"}
+              value={formatNumber(report.total_missing_values)}
+              detail={
+                report.missing_percentage != null
+                  ? `${Number(report.missing_percentage).toFixed(1)}%`
+                  : undefined
+              }
               icon="warning"
               detailTone="warning"
             />
+            <StatCard
+              label="Quality score"
+              value={quality != null ? `${quality}/100` : "—"}
+              icon="verified"
+              detailTone={quality >= 90 ? "success" : quality >= 75 ? "warning" : "error"}
+            />
           </section>
 
-          {Array.isArray(columns) && columns.length > 0 && (
+          <section className="grid grid-cols-1 xl:grid-cols-12 gap-4">
+            <div className="xl:col-span-7 p-5 rounded-xl bg-surface-container-lowest border border-outline-variant shadow-[var(--shadow-sm)]">
+              <h3 className="font-headline text-lg font-semibold text-on-surface mb-3">
+                Missing values by column
+              </h3>
+              {missingChart.length > 0 ? (
+                <MissingBarChart data={missingChart} />
+              ) : (
+                <p className="text-[13px] text-on-surface-variant py-10 text-center">
+                  No missing values detected in this dataset.
+                </p>
+              )}
+            </div>
+            <div className="xl:col-span-5 p-5 rounded-xl bg-surface-container-lowest border border-outline-variant shadow-[var(--shadow-sm)]">
+              <h3 className="font-headline text-lg font-semibold text-on-surface mb-3">
+                Column type mix
+              </h3>
+              <TypeMixChart data={typeMix} />
+            </div>
+          </section>
+
+          {columns.length > 0 && (
             <section className="rounded-xl bg-surface-container-lowest border border-outline-variant overflow-hidden shadow-[var(--shadow-sm)]">
               <div className="p-5 border-b border-outline-variant">
                 <h3 className="font-headline text-lg font-semibold text-on-surface">Column profile</h3>
-                <p className="text-[13px] text-on-surface-variant">Types, missing counts, and sample stats from the analyser.</p>
+                <p className="text-[13px] text-on-surface-variant">
+                  Types, missing counts, and uniqueness from the analyser.
+                </p>
               </div>
               <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse text-[13px]">
                   <thead>
                     <tr className="border-b border-outline-variant bg-surface-container-low">
-                      {["Column", "Type", "Missing", "Unique", "Notes"].map((h) => (
+                      {["Column", "Type", "Missing", "Missing %", "Unique", "Constant"].map((h) => (
                         <th key={h} className="px-4 py-3 text-[11px] font-medium text-on-surface-variant uppercase">
                           {h}
                         </th>
@@ -127,41 +191,70 @@ export default function AnalysisPage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-outline-variant">
-                    {columns.map((col, i) => {
-                      const name = col.name ?? col.column ?? `col_${i}`;
-                      const dtype = col.dtype ?? col.type ?? "—";
-                      const missing = col.missing ?? col.null_count ?? col.missing_count ?? 0;
-                      const unique = col.unique ?? col.nunique ?? "—";
-                      const missingPct = col.missing_pct ?? col.missing_percentage;
-                      return (
-                        <tr key={name} className="hover:bg-surface-container-low">
-                          <td className="px-4 py-3 font-medium text-on-surface">{name}</td>
-                          <td className="px-4 py-3">
-                            <Badge variant="secondary">{String(dtype)}</Badge>
-                          </td>
-                          <td className="px-4 py-3 font-mono text-on-surface">
-                            {missing}
-                            {missingPct != null ? ` (${missingPct}%)` : ""}
-                          </td>
-                          <td className="px-4 py-3 font-mono text-on-surface-variant">{unique}</td>
-                          <td className="px-4 py-3 text-on-surface-variant max-w-xs truncate">
-                            {col.sample != null ? String(col.sample) : col.notes ?? "—"}
-                          </td>
-                        </tr>
-                      );
-                    })}
+                    {columns.map((col) => (
+                      <tr key={col.name} className="hover:bg-surface-container-low">
+                        <td className="px-4 py-3 font-medium text-on-surface">{col.name}</td>
+                        <td className="px-4 py-3">
+                          <Badge variant="secondary">{col.data_type}</Badge>
+                        </td>
+                        <td className="px-4 py-3 font-mono text-on-surface">
+                          {formatNumber(col.missing_count)}
+                        </td>
+                        <td className="px-4 py-3 font-mono text-on-surface">
+                          {col.missing_percent != null
+                            ? `${Number(col.missing_percent).toFixed(1)}%`
+                            : "—"}
+                        </td>
+                        <td className="px-4 py-3 font-mono text-on-surface-variant">
+                          {formatNumber(col.unique_values)}
+                        </td>
+                        <td className="px-4 py-3">
+                          {col.is_constant ? (
+                            <Badge variant="warning">Yes</Badge>
+                          ) : (
+                            <span className="text-on-surface-variant">No</span>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
                   </tbody>
                 </table>
               </div>
             </section>
           )}
 
-          <details className="p-4 rounded-xl bg-surface-container-low border border-outline-variant">
-            <summary className="text-[13px] font-medium text-on-surface cursor-pointer">Raw report JSON</summary>
-            <pre className="mt-3 overflow-x-auto text-[11px] font-mono text-on-surface-variant whitespace-pre-wrap">
-              {JSON.stringify(report, null, 2)}
-            </pre>
-          </details>
+          {report.preview?.length > 0 && (
+            <section className="rounded-xl bg-surface-container-lowest border border-outline-variant overflow-hidden shadow-[var(--shadow-sm)]">
+              <div className="p-5 border-b border-outline-variant">
+                <h3 className="font-headline text-lg font-semibold text-on-surface">Data preview</h3>
+                <p className="text-[13px] text-on-surface-variant">First 10 rows of the uploaded file.</p>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse text-[12px]">
+                  <thead>
+                    <tr className="border-b border-outline-variant bg-surface-container-low">
+                      {Object.keys(report.preview[0]).map((col) => (
+                        <th key={col} className="px-3 py-2 text-[11px] font-medium text-on-surface-variant uppercase whitespace-nowrap">
+                          {col}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-outline-variant">
+                    {report.preview.map((row, idx) => (
+                      <tr key={idx} className="hover:bg-surface-container-low">
+                        {Object.values(row).map((val, cidx) => (
+                          <td key={cidx} className="px-3 py-2 text-on-surface-variant whitespace-nowrap">
+                            {val === null || val === undefined ? "—" : String(val)}
+                          </td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          )}
         </>
       )}
 
