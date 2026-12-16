@@ -1,4 +1,5 @@
-
+import ast
+import json
 from fastapi.middleware.cors import CORSMiddleware
 
 import pandas as pd
@@ -8,6 +9,38 @@ from io import BytesIO, StringIO
 from app.cleaner import clean_dataframe
 
 from app.analyzer import generate_report
+
+def parse_drop_columns(value):
+    """Accept JSON lists, Python-style lists, or comma-separated names."""
+
+    if not value or not value.strip():
+        return []
+
+    value = value.strip()
+
+    try:
+        columns = json.loads(value)
+    except json.JSONDecodeError:
+        try:
+            columns = ast.literal_eval(value)
+        except (ValueError, SyntaxError):
+            # Also accept: label, sender
+            columns = [
+                column.strip()
+                for column in value.split(",")
+                if column.strip()
+            ]
+
+    if not isinstance(columns, list):
+        raise ValueError(
+            "Enter column names as a list, e.g. [\"label\"]."
+        )
+
+    if not all(isinstance(column, str) for column in columns):
+        raise ValueError("Every column name must be a string.")
+
+    return columns
+
 
 app = FastAPI(
     title="DataCheck API",
@@ -99,43 +132,53 @@ def load_dataframe(contents, filename):
     )
 
 
+
 @app.post("/clean/preview")
 async def clean_preview(
     file: UploadFile = File(...),
     remove_duplicates: bool = Form(False),
-    missing_strategy: str = Form("none")
+    missing_strategy: str = Form("none"),
+    constant_value: str = Form("Unknown"),
+    trim_whitespace: bool = Form(False),
+    drop_columns: str = Form("[]"),
 ):
     try:
         contents = await file.read()
         df = load_dataframe(contents, file.filename or "")
 
+        try:
+            selected_columns = parse_drop_columns(drop_columns)
+        except ValueError as error:
+            raise HTTPException(status_code=400, detail=str(error))
+
         cleaned_df, summary = clean_dataframe(
             df,
             remove_duplicates=remove_duplicates,
-            missing_strategy=missing_strategy
+            missing_strategy=missing_strategy,
+            constant_value=constant_value,
+            trim_whitespace=trim_whitespace,
+            drop_columns=selected_columns,
         )
 
-        preview = (
-            cleaned_df.head(10)
-            .astype(object)
-            .where(pd.notna(cleaned_df.head(10)), None)
-            .to_dict(orient="records")
+        preview_df = cleaned_df.head(10).astype(object)
+        preview_df = preview_df.where(
+            pd.notna(preview_df), None
         )
 
         return {
             "filename": file.filename,
             "summary": summary,
-            "preview": preview
+            "preview": preview_df.to_dict(orient="records"),
         }
 
     except HTTPException:
         raise
     except ValueError as error:
         raise HTTPException(status_code=400, detail=str(error))
-    except Exception as error:
+    except Exception:
         raise HTTPException(
             status_code=400,
-            detail=f"Cleaning failed: {str(error)}"
+            detail="Cleaning preview failed. Check the uploaded file and options."
         )
 
 
@@ -143,16 +186,27 @@ async def clean_preview(
 async def clean_download(
     file: UploadFile = File(...),
     remove_duplicates: bool = Form(False),
-    missing_strategy: str = Form("none")
+    missing_strategy: str = Form("none"),
+    constant_value: str = Form("Unknown"),
+    trim_whitespace: bool = Form(False),
+    drop_columns: str = Form("[]"),
 ):
     try:
         contents = await file.read()
         df = load_dataframe(contents, file.filename or "")
 
+        try:
+            selected_columns = parse_drop_columns(drop_columns)
+        except ValueError as error:
+            raise HTTPException(status_code=400, detail=str(error))
+
         cleaned_df, _ = clean_dataframe(
             df,
             remove_duplicates=remove_duplicates,
-            missing_strategy=missing_strategy
+            missing_strategy=missing_strategy,
+            constant_value=constant_value,
+            trim_whitespace=trim_whitespace,
+            drop_columns=selected_columns,
         )
 
         output = StringIO()
@@ -164,7 +218,7 @@ async def clean_download(
             media_type="text/csv",
             headers={
                 "Content-Disposition":
-                'attachment; filename="datacheck_cleaned.csv"'
+                    'attachment; filename="datacheck_cleaned.csv"'
             }
         )
 
@@ -172,8 +226,8 @@ async def clean_download(
         raise
     except ValueError as error:
         raise HTTPException(status_code=400, detail=str(error))
-    except Exception as error:
+    except Exception:
         raise HTTPException(
             status_code=400,
-            detail=f"Cleaning failed: {str(error)}"
+            detail="Cleaning download failed. Check the uploaded file and options."
         )
