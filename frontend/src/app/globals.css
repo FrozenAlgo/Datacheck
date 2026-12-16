@@ -1,26 +1,238 @@
 @import "tailwindcss";
 
+/* ============================================================
+   DataCheck design tokens
+   Edit these variables to retheme the whole app (light + dark).
+   Mapped from Google Stitch + Moment-style analytics polish.
+   ============================================================ */
+
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --primary: #903f00;
+  --on-primary: #ffffff;
+  --primary-container: #ffede5;
+  --on-primary-container: #532200;
+
+  --secondary: #006398;
+  --on-secondary: #ffffff;
+  --secondary-container: #e7f2ff;
+  --on-secondary-container: #003351;
+
+  --tertiary: #005998;
+  --on-tertiary: #ffffff;
+  --tertiary-container: #eaf1ff;
+  --on-tertiary-container: #003259;
+
+  --success: #0f766e;
+  --on-success: #ffffff;
+  --success-container: #ccfbf1;
+  --on-success-container: #115e59;
+
+  --warning: #b45309;
+  --on-warning: #ffffff;
+  --warning-container: #fef3c7;
+  --on-warning-container: #78350f;
+
+  --error: #ba1a1a;
+  --on-error: #ffffff;
+  --error-container: #ffdad6;
+  --on-error-container: #93000a;
+
+  --background: #faf2ee;
+  --on-background: #1e1b19;
+  --surface: #fff8f5;
+  --surface-dim: #e0d8d5;
+  --surface-bright: #ffffff;
+  --surface-container-lowest: #ffffff;
+  --surface-container-low: #faf2ee;
+  --surface-container: #f4ece8;
+  --surface-container-high: #eee7e3;
+  --surface-container-highest: #e9e1dd;
+  --on-surface: #1e1b19;
+  --surface-variant: #faddce;
+  --on-surface-variant: #564338;
+  --outline: #897267;
+  --outline-variant: #ddc1b3;
+  --inverse-surface: #33302d;
+  --inverse-on-surface: #f7efeb;
+
+  --chart-1: #006398;
+  --chart-2: #0f766e;
+  --chart-3: #b45309;
+  --chart-4: #903f00;
+  --chart-grid: #e9e1dd;
+  --chart-tooltip-bg: #ffffff;
+  --chart-tooltip-border: #ddc1b3;
+
+  --shadow-sm: 0 1px 2px rgb(30 27 25 / 0.04);
+  --shadow-md: 0 4px 16px rgb(30 27 25 / 0.06);
+  --shadow-lg: 0 12px 32px rgb(30 27 25 / 0.08);
+
+  color-scheme: light;
+}
+
+.dark {
+  --primary: #ffb68e;
+  --on-primary: #532200;
+  --primary-container: #763300;
+  --on-primary-container: #ffdbca;
+
+  --secondary: #93ccff;
+  --on-secondary: #003351;
+  --secondary-container: #004b73;
+  --on-secondary-container: #cce5ff;
+
+  --tertiary: #9fcaff;
+  --on-tertiary: #003259;
+  --tertiary-container: #00497e;
+  --on-tertiary-container: #d2e4ff;
+
+  --success: #5eead4;
+  --on-success: #042f2e;
+  --success-container: #115e59;
+  --on-success-container: #ccfbf1;
+
+  --warning: #fcd34d;
+  --on-warning: #451a03;
+  --warning-container: #78350f;
+  --on-warning-container: #fef3c7;
+
+  --error: #ffb4ab;
+  --on-error: #690005;
+  --error-container: #93000a;
+  --on-error-container: #ffdad6;
+
+  --background: #161311;
+  --on-background: #e9e1dd;
+  --surface: #161311;
+  --surface-dim: #100e0c;
+  --surface-bright: #3c3836;
+  --surface-container-lowest: #100e0c;
+  --surface-container-low: #1e1b19;
+  --surface-container: #221f1d;
+  --surface-container-high: #2d2927;
+  --surface-container-highest: #383432;
+  --on-surface: #e9e1dd;
+  --surface-variant: #564338;
+  --on-surface-variant: #ddc1b3;
+  --outline: #a48c7f;
+  --outline-variant: #4a4643;
+  --inverse-surface: #e9e1dd;
+  --inverse-on-surface: #33302d;
+
+  --chart-1: #93ccff;
+  --chart-2: #5eead4;
+  --chart-3: #fcd34d;
+  --chart-4: #ffb68e;
+  --chart-grid: #2d2927;
+  --chart-tooltip-bg: #221f1d;
+  --chart-tooltip-border: #4a4643;
+
+  --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.3);
+  --shadow-md: 0 4px 16px rgb(0 0 0 / 0.35);
+  --shadow-lg: 0 12px 32px rgb(0 0 0 / 0.4);
+
+  color-scheme: dark;
 }
 
 @theme inline {
+  --color-primary: var(--primary);
+  --color-on-primary: var(--on-primary);
+  --color-primary-container: var(--primary-container);
+  --color-on-primary-container: var(--on-primary-container);
+
+  --color-secondary: var(--secondary);
+  --color-on-secondary: var(--on-secondary);
+  --color-secondary-container: var(--secondary-container);
+  --color-on-secondary-container: var(--on-secondary-container);
+
+  --color-tertiary: var(--tertiary);
+  --color-on-tertiary: var(--on-tertiary);
+  --color-tertiary-container: var(--tertiary-container);
+  --color-on-tertiary-container: var(--on-tertiary-container);
+
+  --color-success: var(--success);
+  --color-on-success: var(--on-success);
+  --color-success-container: var(--success-container);
+  --color-on-success-container: var(--on-success-container);
+
+  --color-warning: var(--warning);
+  --color-on-warning: var(--on-warning);
+  --color-warning-container: var(--warning-container);
+  --color-on-warning-container: var(--on-warning-container);
+
+  --color-error: var(--error);
+  --color-on-error: var(--on-error);
+  --color-error-container: var(--error-container);
+  --color-on-error-container: var(--on-error-container);
+
   --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-on-background: var(--on-background);
+  --color-surface: var(--surface);
+  --color-surface-dim: var(--surface-dim);
+  --color-surface-bright: var(--surface-bright);
+  --color-surface-container-lowest: var(--surface-container-lowest);
+  --color-surface-container-low: var(--surface-container-low);
+  --color-surface-container: var(--surface-container);
+  --color-surface-container-high: var(--surface-container-high);
+  --color-surface-container-highest: var(--surface-container-highest);
+  --color-on-surface: var(--on-surface);
+  --color-surface-variant: var(--surface-variant);
+  --color-on-surface-variant: var(--on-surface-variant);
+  --color-outline: var(--outline);
+  --color-outline-variant: var(--outline-variant);
+  --color-inverse-surface: var(--inverse-surface);
+  --color-inverse-on-surface: var(--inverse-on-surface);
+
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+
+  --font-headline: var(--font-space-grotesk), ui-sans-serif, system-ui, sans-serif;
+  --font-title: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-body: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-label: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-space-mono), ui-monospace, monospace;
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+  --radius-2xl: 20px;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
-}
+html { height: 100%; }
 
 body {
+  min-height: 100%;
   background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  color: var(--on-background);
+  font-family: var(--font-body);
+  -webkit-font-smoothing: antialiased;
+}
+
+.material-symbols-outlined {
+  display: inline-block;
+  font-variation-settings: "FILL" 0, "wght" 400, "GRAD" 0, "opsz" 24;
+  line-height: 1;
+  vertical-align: middle;
+  user-select: none;
+}
+
+.material-symbols-outlined.filled {
+  font-variation-settings: "FILL" 1, "wght" 400, "GRAD" 0, "opsz" 24;
+}
+
+.card-elevated {
+  background: var(--surface-container-lowest);
+  border: 1px solid var(--outline-variant);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--outline-variant) transparent;
 }

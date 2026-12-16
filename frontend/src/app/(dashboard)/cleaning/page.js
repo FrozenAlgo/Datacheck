@@ -1,0 +1,236 @@
+"use client";
+
+import { useState } from "react";
+import { previewCleaning, downloadCleanedFile, formatError } from "@/lib/api";
+import Badge from "@/components/ui/Badge";
+
+export default function CleaningPage() {
+  const [file, setFile] = useState(null);
+  const [removeDuplicates, setRemoveDuplicates] = useState(true);
+  const [missingStrategy, setMissingStrategy] = useState("none");
+  const [constantValue, setConstantValue] = useState("Unknown");
+  const [trimWhitespace, setTrimWhitespace] = useState(false);
+  const [dropColumnsText, setDropColumnsText] = useState("");
+  const [cleaning, setCleaning] = useState(false);
+  const [downloading, setDownloading] = useState(false);
+  const [result, setResult] = useState(null);
+  const [error, setError] = useState("");
+
+  function options() {
+    const dropColumns = dropColumnsText
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    return {
+      removeDuplicates,
+      missingStrategy,
+      constantValue,
+      trimWhitespace,
+      dropColumns,
+    };
+  }
+
+  async function handlePreview() {
+    if (!file) {
+      setError("Upload a dataset first.");
+      return;
+    }
+    setCleaning(true);
+    setError("");
+    setResult(null);
+    try {
+      const data = await previewCleaning(file, options());
+      setResult(data);
+    } catch (err) {
+      setError(formatError(err));
+    } finally {
+      setCleaning(false);
+    }
+  }
+
+  async function handleDownload() {
+    if (!file) {
+      setError("Upload a dataset first.");
+      return;
+    }
+    setDownloading(true);
+    setError("");
+    try {
+      const blob = await downloadCleanedFile(file, options());
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = (file.name || "cleaned").replace(/\.(csv|xlsx)$/i, "") + "_cleaned.csv";
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      setError(formatError(err));
+    } finally {
+      setDownloading(false);
+    }
+  }
+
+  const summary = result?.summary;
+  const preview = result?.preview || [];
+
+  return (
+    <div className="flex flex-col gap-4">
+      <section className="pb-3 border-b border-outline-variant">
+        <h2 className="font-headline text-2xl font-semibold text-on-surface">Data Cleaning</h2>
+        <p className="text-[14px] text-on-surface-variant mt-1">
+          Choose cleaning actions, preview the impact, then download a clean CSV.
+        </p>
+      </section>
+
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <section className="lg:col-span-5 p-5 rounded-xl bg-surface-container-lowest border border-outline-variant shadow-[var(--shadow-sm)] flex flex-col gap-4">
+          <label className="flex flex-col gap-1.5">
+            <span className="text-[13px] font-medium text-on-surface-variant">Dataset file</span>
+            <input
+              type="file"
+              accept=".csv,.xlsx"
+              onChange={(e) => {
+                setFile(e.target.files?.[0] || null);
+                setResult(null);
+                setError("");
+              }}
+              className="block w-full text-[13px] text-on-surface file:mr-3 file:px-3 file:py-2 file:rounded-md file:border-0 file:bg-primary-container file:text-on-primary-container file:text-[13px] file:font-medium"
+            />
+          </label>
+
+          <label className="flex items-center gap-2 text-[13px] text-on-surface">
+            <input type="checkbox" checked={removeDuplicates} onChange={(e) => setRemoveDuplicates(e.target.checked)} className="rounded border-outline-variant text-primary focus:ring-primary" />
+            Remove exact duplicate rows
+          </label>
+
+          <label className="flex items-center gap-2 text-[13px] text-on-surface">
+            <input type="checkbox" checked={trimWhitespace} onChange={(e) => setTrimWhitespace(e.target.checked)} className="rounded border-outline-variant text-primary focus:ring-primary" />
+            Trim whitespace on text columns
+          </label>
+
+          <label className="flex flex-col gap-1.5">
+            <span className="text-[13px] font-medium text-on-surface-variant">Missing value strategy</span>
+            <select
+              value={missingStrategy}
+              onChange={(e) => setMissingStrategy(e.target.value)}
+              className="rounded-md border border-outline-variant bg-surface-container-low px-3 py-2 text-[13px] text-on-surface focus:border-primary focus:outline-none"
+            >
+              <option value="none">Do not fill</option>
+              <option value="fill_mean">Fill numeric with mean</option>
+              <option value="fill_median">Fill numeric with median</option>
+              <option value="fill_mode">Fill with mode</option>
+              <option value="fill_constant">Fill with constant</option>
+            </select>
+          </label>
+
+          {missingStrategy === "fill_constant" && (
+            <label className="flex flex-col gap-1.5">
+              <span className="text-[13px] font-medium text-on-surface-variant">Constant value</span>
+              <input
+                value={constantValue}
+                onChange={(e) => setConstantValue(e.target.value)}
+                className="rounded-md border border-outline-variant bg-surface-container-low px-3 py-2 text-[13px] text-on-surface focus:border-primary focus:outline-none"
+              />
+            </label>
+          )}
+
+          <label className="flex flex-col gap-1.5">
+            <span className="text-[13px] font-medium text-on-surface-variant">Drop columns (comma-separated)</span>
+            <input
+              value={dropColumnsText}
+              onChange={(e) => setDropColumnsText(e.target.value)}
+              placeholder="e.g. id, notes"
+              className="rounded-md border border-outline-variant bg-surface-container-low px-3 py-2 text-[13px] text-on-surface focus:border-primary focus:outline-none"
+            />
+          </label>
+
+          <div className="flex flex-wrap gap-2 pt-1">
+            <button
+              type="button"
+              onClick={handlePreview}
+              disabled={cleaning || !file}
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-md bg-primary text-on-primary text-[13px] font-medium hover:opacity-90 disabled:opacity-50"
+            >
+              {cleaning ? "Previewing…" : "Preview cleaning"}
+            </button>
+            <button
+              type="button"
+              onClick={handleDownload}
+              disabled={downloading || !file}
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-md border border-outline-variant text-on-surface text-[13px] font-medium hover:border-primary disabled:opacity-50"
+            >
+              {downloading ? "Downloading…" : "Download cleaned CSV"}
+            </button>
+          </div>
+
+          {error && (
+            <div className="p-3 rounded-md bg-error-container text-on-error-container text-[13px]">{error}</div>
+          )}
+        </section>
+
+        <section className="lg:col-span-7 p-5 rounded-xl bg-surface-container-lowest border border-outline-variant shadow-[var(--shadow-sm)] flex flex-col gap-4 min-h-[320px]">
+          {!result && (
+            <div className="flex-1 flex flex-col items-center justify-center text-center gap-2 text-on-surface-variant">
+              <span className="material-symbols-outlined text-[32px]">cleaning_services</span>
+              <p className="text-[14px]">Run a preview to see before/after summary and sample rows.</p>
+            </div>
+          )}
+
+          {summary && (
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+              {[
+                ["Rows before", summary.rows_before],
+                ["Rows after", summary.rows_after],
+                ["Missing resolved", summary.missing_values_resolved],
+                ["Duplicates before", summary.duplicates_before],
+                ["Duplicates after", summary.duplicates_after],
+                ["Columns after", summary.columns_after],
+              ].map(([label, value]) => (
+                <div key={label} className="p-3 rounded-md bg-surface-container-low border border-outline-variant">
+                  <p className="text-[11px] text-on-surface-variant">{label}</p>
+                  <p className="font-headline text-lg font-semibold tabular-nums text-on-surface">{value ?? "—"}</p>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {summary?.cleaning_log?.length > 0 && (
+            <div className="flex flex-wrap gap-2">
+              {summary.cleaning_log.map((step, i) => (
+                <Badge key={i} variant="secondary">{step.operation}</Badge>
+              ))}
+            </div>
+          )}
+
+          {preview.length > 0 && (
+            <div className="overflow-x-auto">
+              <p className="text-[13px] font-medium text-on-surface mb-2">First cleaned rows</p>
+              <table className="w-full text-left border-collapse text-[12px]">
+                <thead>
+                  <tr className="border-b border-outline-variant bg-surface-container-low">
+                    {Object.keys(preview[0]).map((col) => (
+                      <th key={col} className="px-3 py-2 text-[11px] font-medium text-on-surface-variant uppercase whitespace-nowrap">
+                        {col}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-outline-variant">
+                  {preview.map((row, idx) => (
+                    <tr key={idx} className="hover:bg-surface-container-low">
+                      {Object.values(row).map((val, cidx) => (
+                        <td key={cidx} className="px-3 py-2 text-on-surface-variant whitespace-nowrap">
+                          {val === null || val === undefined ? "—" : String(val)}
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,81 @@
+const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000";
+
+export function getApiUrl() {
+  return API_URL;
+}
+
+export async function analyzeFile(file) {
+  const formData = new FormData();
+  formData.append("file", file);
+
+  const response = await fetch(`${API_URL}/analyze`, {
+    method: "POST",
+    body: formData,
+  });
+
+  const data = await response.json();
+
+  if (!response.ok) {
+    throw new Error(data.detail || "Analysis failed.");
+  }
+
+  return data;
+}
+
+export async function previewCleaning(file, options) {
+  const formData = buildCleaningFormData(file, options);
+
+  const response = await fetch(`${API_URL}/clean/preview`, {
+    method: "POST",
+    body: formData,
+  });
+
+  const data = await response.json();
+
+  if (!response.ok) {
+    throw new Error(data.detail || "Cleaning preview failed.");
+  }
+
+  return data;
+}
+
+export async function downloadCleanedFile(file, options) {
+  const formData = buildCleaningFormData(file, options);
+
+  const response = await fetch(`${API_URL}/clean/download`, {
+    method: "POST",
+    body: formData,
+  });
+
+  if (!response.ok) {
+    let detail = "Download failed.";
+    try {
+      const data = await response.json();
+      detail = data.detail || detail;
+    } catch {
+      /* ignore */
+    }
+    throw new Error(detail);
+  }
+
+  return response.blob();
+}
+
+function buildCleaningFormData(file, options = {}) {
+  const formData = new FormData();
+  formData.append("file", file);
+  formData.append("remove_duplicates", String(options.removeDuplicates ?? true));
+  formData.append("missing_strategy", options.missingStrategy ?? "none");
+  formData.append("constant_value", options.constantValue ?? "Unknown");
+  formData.append("trim_whitespace", String(options.trimWhitespace ?? false));
+  formData.append("drop_columns", JSON.stringify(options.dropColumns ?? []));
+  return formData;
+}
+
+export function formatError(err) {
+  if (!err) return "Something went wrong.";
+  if (err.message === "Failed to fetch") {
+    return "Cannot connect to DataCheck backend. Make sure FastAPI is running on port 8000.";
+  }
+  return err.message || String(err);
+}
