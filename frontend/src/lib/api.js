@@ -137,3 +137,12 @@ export function formatError(err) {
 
   return err.message || String(err);
 }
+
+export async function fetchDashboardStats() {
+  const response = await fetch(`${API_URL}/dashboard/stats`, {
+    headers: authHeaders(),
+    cache: "no-store",
+  });
+
+  return parseResponse(response, "Could not load dashboard statistics.");
+}

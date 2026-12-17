@@ -15,7 +15,7 @@ from fastapi import (
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
-
+from datetime import timedelta
 from app.cleaner import clean_dataframe
 from app.analyzer import generate_report
 from app.database import get_db
@@ -556,4 +556,163 @@ def delete_dataset(
     return {
         "message": "Dataset deleted successfully.",
         "dataset_id": dataset_id,
+    }
+
+
+@app.get("/dashboard/stats")
+def get_dashboard_stats(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    datasets = (
+        db.query(Dataset)
+        .filter(Dataset.user_id == current_user.id)
+        .order_by(Dataset.created_at.desc())
+        .all()
+    )
+
+    dataset_ids = [dataset.id for dataset in datasets]
+
+    if not dataset_ids:
+        return {
+            "total_datasets": 0,
+            "rows_analysed": 0,
+            "issues_detected": 0,
+            "issues_fixed": 0,
+            "quality_trend": [],
+            "issues_breakdown": [],
+            "cleaning_activity": [],
+            "upload_activity": [],
+        }
+
+    reports = (
+        db.query(AnalysisReport)
+        .join(Dataset, AnalysisReport.dataset_id == Dataset.id)
+        .filter(Dataset.user_id == current_user.id)
+        .order_by(AnalysisReport.created_at.asc())
+        .all()
+    )
+
+    # Keep the latest report for each dataset.
+    latest_reports = {}
+
+    for report in reports:
+        latest_reports[report.dataset_id] = report
+
+    # Workspace-wide detected issues.
+    missing_total = 0
+    duplicate_total = 0
+
+    for report in latest_reports.values():
+        data = report.report_data or {}
+        missing_total += data.get("total_missing_values", 0) or 0
+        duplicate_total += data.get("duplicate_rows", 0) or 0
+
+    # Quality trend across the latest 10 analyses.
+    quality_trend = []
+
+    for report in reports[-10:]:
+        data = report.report_data or {}
+        rows = data.get("total_rows", 0) or 0
+        columns = data.get("total_columns", 0) or 0
+        cells = rows * columns
+
+        if cells <= 0:
+            score = 100
+        else:
+            missing_ratio = (
+                (data.get("total_missing_values", 0) or 0) / cells
+            )
+            duplicate_ratio = (
+                (data.get("duplicate_rows", 0) or 0) / rows
+                if rows > 0 else 0
+            )
+
+            penalty = missing_ratio * 55 + duplicate_ratio * 35
+            score = max(0, min(100, round(100 - penalty * 100)))
+
+        quality_trend.append({
+            "date": report.created_at.strftime("%b %d"),
+            "score": score,
+        })
+
+    # Cleaning activity and total issues fixed.
+    cleaning_jobs = (
+        db.query(CleaningJob)
+        .join(Dataset, CleaningJob.dataset_id == Dataset.id)
+        .filter(Dataset.user_id == current_user.id)
+        .order_by(CleaningJob.created_at.asc())
+        .all()
+    )
+
+    issues_fixed = 0
+    cleaning_by_date = {}
+
+    for job in cleaning_jobs:
+        operations = job.operations or {}
+        summary = operations.get("summary", {})
+
+        duplicates_removed = max(
+            0,
+            (summary.get("duplicates_before", 0) or 0)
+            - (summary.get("duplicates_after", 0) or 0),
+        )
+
+        missing_resolved = (
+            summary.get("missing_values_resolved", 0) or 0
+        )
+
+        whitespace_changes = sum(
+            item.get("cells_changed", 0) or 0
+            for item in summary.get("cleaning_log", [])
+            if item.get("operation") == "trim_whitespace"
+        )
+
+        fixed = (
+            missing_resolved
+            + duplicates_removed
+            + whitespace_changes
+        )
+
+        issues_fixed += fixed
+
+        day = job.created_at.strftime("%b %d")
+        if day not in cleaning_by_date:
+            cleaning_by_date[day] = {
+                "date": day,
+                "jobs": 0,
+                "issues_fixed": 0,
+            }
+
+        cleaning_by_date[day]["jobs"] += 1
+        cleaning_by_date[day]["issues_fixed"] += fixed
+
+    # Upload activity.
+    uploads_by_date = {}
+
+    for dataset in datasets:
+        day = dataset.created_at.strftime("%b %d")
+
+        if day not in uploads_by_date:
+            uploads_by_date[day] = {
+                "date": day,
+                "uploads": 0,
+            }
+
+        uploads_by_date[day]["uploads"] += 1
+
+    return {
+        "total_datasets": len(datasets),
+        "rows_analysed": sum(
+            dataset.row_count or 0 for dataset in datasets
+        ),
+        "issues_detected": missing_total + duplicate_total,
+        "issues_fixed": issues_fixed,
+        "quality_trend": quality_trend,
+        "issues_breakdown": [
+            {"name": "Missing values", "value": missing_total},
+            {"name": "Duplicate rows", "value": duplicate_total},
+        ],
+        "cleaning_activity": list(cleaning_by_date.values())[-7:],
+        "upload_activity": list(uploads_by_date.values())[-7:],
     }
