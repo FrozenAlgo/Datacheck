@@ -2,7 +2,11 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { analyzeFile, formatError } from "@/lib/api";
+import {
+  analyzeFile,
+  reanalyzeSavedDataset,
+  formatError,
+} from "@/lib/api";
 import { useWorkspace } from "@/components/workspace/WorkspaceProvider";
 import Badge from "@/components/ui/Badge";
 import StatCard from "@/components/ui/StatCard";
@@ -19,6 +23,7 @@ export default function AnalysisPage() {
   const {
     file: workspaceFile,
     filename,
+    datasetId,
     report: workspaceReport,
     setFile,
     setAnalysisResult,
@@ -48,7 +53,23 @@ export default function AnalysisPage() {
       setLoading(false);
     }
   }
+  async function handleReanalyze() {
+    if (!datasetId) return;
 
+    setLoading(true);
+    setError("");
+
+    try {
+      const data = await reanalyzeSavedDataset(datasetId);
+      const nextReport = data.report ?? data;
+
+      setAnalysisResult(null, nextReport, datasetId);
+    } catch (err) {
+      setError(formatError(err));
+    } finally {
+      setLoading(false);
+    }
+  }
   const columns = report?.columns || [];
   const missingChart = missingByColumnFromReport(report);
   const typeMix = typeMixFromReport(report);
@@ -99,6 +120,19 @@ export default function AnalysisPage() {
             <span className="material-symbols-outlined text-[18px]">analytics</span>
             {loading ? "Analysing…" : "Run analysis"}
           </button>
+          {!activeFile && datasetId && (
+            <button
+              type="button"
+              onClick={handleReanalyze}
+              disabled={loading}
+              className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-md border border-outline text-primary text-[13px] font-medium hover:bg-surface-container-low disabled:opacity-50"
+            >
+              <span className="material-symbols-outlined text-[18px]">
+                refresh
+              </span>
+              {loading ? "Re-analysing…" : "Re-analyze saved dataset"}
+            </button>
+          )}
         </div>
 
         {activeFile && (
@@ -107,9 +141,9 @@ export default function AnalysisPage() {
           </p>
         )}
         {!activeFile && filename && report && (
-          <p className="text-[13px] text-warning">
-            Report for <span className="font-mono">{filename}</span> is restored from this session.
-            Re-select the file to run analysis or cleaning again.
+          <p className="text-[13px] text-on-surface-variant">
+            Saved dataset: <span className="font-mono">{filename}</span>.
+            You can re-analyze or clean it without uploading it again.
           </p>
         )}
 

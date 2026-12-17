@@ -541,6 +541,135 @@ def load_dataframe(contents, filename):
     )
 
 
+@app.post("/datasets/{dataset_id}/analyze")
+def reanalyze_saved_dataset(
+    dataset_id: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    try:
+        # Lock the user row to prevent concurrent quota bypass.
+        locked_user = (
+            db.query(User)
+            .filter(User.id == current_user.id)
+            .with_for_update()
+            .first()
+        )
+
+        if not locked_user or not locked_user.is_active:
+            raise HTTPException(
+                status_code=401,
+                detail="Your account is unavailable.",
+            )
+
+        plan = locked_user.plan
+
+        if not plan or not plan.is_active:
+            raise HTTPException(
+                status_code=403,
+                detail="Your account does not have an active plan.",
+            )
+
+        # Verify dataset ownership.
+        dataset = (
+            db.query(Dataset)
+            .filter(
+                Dataset.id == dataset_id,
+                Dataset.user_id == locked_user.id,
+            )
+            .first()
+        )
+
+        if not dataset:
+            raise HTTPException(
+                status_code=404,
+                detail="Dataset not found.",
+            )
+
+        if not dataset.storage_key:
+            raise HTTPException(
+                status_code=404,
+                detail="Original file is not available.",
+            )
+
+        # Check the rolling analysis allowance.
+        period_start = (
+            datetime.now(timezone.utc)
+            - timedelta(days=plan.analysis_period_days)
+        )
+
+        analyses_used = (
+            db.query(AnalysisUsage)
+            .filter(
+                AnalysisUsage.user_id == locked_user.id,
+                AnalysisUsage.created_at >= period_start,
+            )
+            .count()
+        )
+
+        if analyses_used >= plan.max_analyses_per_period:
+            raise HTTPException(
+                status_code=429,
+                detail=(
+                    f"You have used all {plan.max_analyses_per_period} "
+                    f"analyses allowed in your "
+                    f"{plan.analysis_period_days}-day period."
+                ),
+            )
+
+        # Retrieve the original file from Cloudflare R2.
+        file_body, _ = download_file(dataset.storage_key)
+
+        try:
+            contents = file_body.read()
+        finally:
+            file_body.close()
+
+        # Generate a fresh report.
+        df = load_dataframe(contents, dataset.filename)
+
+        if df.empty:
+            raise HTTPException(
+                status_code=400,
+                detail="The saved dataset contains no data.",
+            )
+
+        report = generate_report(df)
+
+        # Save a new report and usage record.
+        analysis = AnalysisReport(
+            dataset_id=dataset.id,
+            quality_score=None,
+            report_data=report,
+        )
+
+        usage = AnalysisUsage(
+            user_id=locked_user.id,
+            dataset_id=dataset.id,
+        )
+
+        db.add(analysis)
+        db.add(usage)
+        db.commit()
+
+        return {
+            "dataset_id": dataset.id,
+            "filename": dataset.filename,
+            "report": report,
+        }
+
+    except HTTPException:
+        db.rollback()
+        raise
+
+    except Exception:
+        db.rollback()
+        raise HTTPException(
+            status_code=502,
+            detail="Could not retrieve or re-analyze the saved dataset.",
+        )
+
+
 @app.post("/clean/preview")
 async def clean_preview(
     file: UploadFile = File(...),

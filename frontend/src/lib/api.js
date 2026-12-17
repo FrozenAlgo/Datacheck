@@ -315,3 +315,18 @@ export async function updateProfile(fullName) {
 
   return parseResponse(response, "Could not update your profile.");
 }
+
+export async function reanalyzeSavedDataset(datasetId) {
+  const response = await fetch(
+    `${API_URL}/datasets/${datasetId}/analyze`,
+    {
+      method: "POST",
+      headers: authHeaders(),
+    }
+  );
+
+  return parseResponse(
+    response,
+    "Could not re-analyze saved dataset."
+  );
+}
