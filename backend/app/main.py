@@ -44,8 +44,7 @@ from reportlab.platypus import (
 )
 from xml.sax.saxutils import escape
 
-from app.storage import upload_file
-
+from app.storage import upload_file, download_file, delete_file
 
 def parse_drop_columns(value):
     """Accept JSON lists, Python-style lists, or comma-separated names."""
@@ -534,6 +533,63 @@ def get_dataset(
     }
 
 
+@app.get("/datasets/{dataset_id}/download")
+def download_dataset(
+    dataset_id: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    dataset = db.query(Dataset).filter(
+        Dataset.id == dataset_id,
+        Dataset.user_id == current_user.id,
+    ).first()
+
+    if not dataset:
+        raise HTTPException(
+            status_code=404,
+            detail="Dataset not found."
+        )
+
+    if not dataset.storage_key:
+        raise HTTPException(
+            status_code=404,
+            detail="Original file is not available."
+        )
+
+    try:
+        file_body, content_type = download_file(dataset.storage_key)
+
+        safe_filename = re.sub(
+            r"[^A-Za-z0-9._-]",
+            "_",
+            dataset.filename,
+        )
+
+        def file_iterator():
+            try:
+                for chunk in file_body.iter_chunks(
+                    chunk_size=1024 * 1024
+                ):
+                    if chunk:
+                        yield chunk
+            finally:
+                file_body.close()
+
+        return StreamingResponse(
+            file_iterator(),
+            media_type=content_type or "application/octet-stream",
+            headers={
+                "Content-Disposition":
+                    f'attachment; filename="{safe_filename}"'
+            },
+        )
+
+    except Exception:
+        raise HTTPException(
+            status_code=502,
+            detail="Could not retrieve the original dataset."
+        )
+
 
 @app.get("/datasets/{dataset_id}/report")
 def get_dataset_report(
@@ -782,6 +838,7 @@ def download_report_pdf(
     )
 
 
+
 @app.delete("/datasets/{dataset_id}")
 def delete_dataset(
     dataset_id: int,
@@ -799,8 +856,25 @@ def delete_dataset(
             detail="Dataset not found."
         )
 
-    db.delete(dataset)
-    db.commit()
+    # Remove the original file from R2 if one exists.
+    if dataset.storage_key:
+        try:
+            delete_file(dataset.storage_key)
+        except Exception:
+            raise HTTPException(
+                status_code=502,
+                detail="Could not delete the original file from storage. Dataset was not deleted."
+            )
+
+    try:
+        db.delete(dataset)
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise HTTPException(
+            status_code=500,
+            detail="Could not delete the dataset record."
+        )
 
     return {
         "message": "Dataset deleted successfully.",

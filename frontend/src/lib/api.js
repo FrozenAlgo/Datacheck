@@ -59,6 +59,32 @@ export async function fetchDatasetReport(datasetId) {
   return parseResponse(response, "Could not load the analysis report.");
 }
 
+
+export async function downloadOriginalDataset(datasetId) {
+  const response = await fetch(
+    `${API_URL}/datasets/${datasetId}/download`,
+    {
+      headers: authHeaders(),
+    }
+  );
+
+  if (!response.ok) {
+    let detail = "Could not download original dataset.";
+
+    try {
+      const data = await response.json();
+      detail = data.detail || detail;
+    } catch {
+      // Ignore invalid JSON responses.
+    }
+
+    throw new Error(detail);
+  }
+
+  return response.blob();
+}
+
+
 export async function deleteDataset(datasetId) {
   const response = await fetch(`${API_URL}/datasets/${datasetId}`, {
     method: "DELETE",

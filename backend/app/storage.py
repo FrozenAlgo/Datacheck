@@ -64,3 +64,15 @@ def delete_file(storage_key):
         Bucket=get_r2_bucket_name(),
         Key=storage_key,
     )
+
+
+
+def download_file(storage_key):
+    client = get_r2_client()
+
+    response = client.get_object(
+        Bucket=get_r2_bucket_name(),
+        Key=storage_key,
+    )
+
+    return response["Body"], response.get("ContentType")

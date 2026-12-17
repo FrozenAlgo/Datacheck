@@ -7,6 +7,7 @@ import {
   fetchDatasets,
   fetchDatasetReport,
   deleteDataset,
+  downloadOriginalDataset,
   formatError,
 } from "@/lib/api";
 import { formatNumber, qualityScoreFromReport } from "@/lib/report-utils";
@@ -49,6 +50,7 @@ export default function DatasetsPage() {
   const [selectedReport, setSelectedReport] = useState(null);
   const [reportLoading, setReportLoading] = useState(false);
   const [reportError, setReportError] = useState("");
+  const [downloadingId, setDownloadingId] = useState(null);
 
   const loadDatasets = useCallback(async () => {
     setLoading(true);
@@ -83,6 +85,30 @@ export default function DatasetsPage() {
       setReportError(formatError(err));
     } finally {
       setReportLoading(false);
+    }
+  }
+
+  async function handleDownload(dataset) {
+    setDownloadingId(dataset.id);
+    setError("");
+
+    try {
+      const blob = await downloadOriginalDataset(dataset.id);
+      const url = window.URL.createObjectURL(blob);
+
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = dataset.filename;
+
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+
+      window.URL.revokeObjectURL(url);
+    } catch (err) {
+      setError(formatError(err));
+    } finally {
+      setDownloadingId(null);
     }
   }
 
@@ -305,7 +331,14 @@ export default function DatasetsPage() {
                       >
                         View report
                       </button>
-
+                      <button
+                        type="button"
+                        onClick={() => handleDownload(dataset)}
+                        disabled={downloadingId === dataset.id}
+                        className="text-[12px] font-medium text-primary hover:underline mr-3 disabled:opacity-50"
+                      >
+                        {downloadingId === dataset.id ? "Downloading..." : "Download"}
+                      </button>
                       <button
                         type="button"
                         onClick={() => handleDelete(dataset)}
