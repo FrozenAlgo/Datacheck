@@ -235,3 +235,19 @@ export async function changePassword(currentPassword, newPassword) {
 
   return parseResponse(response, "Could not update password.");
 }
+
+
+export async function updateProfile(fullName) {
+  const response = await fetch(`${API_URL}/auth/profile`, {
+    method: "PATCH",
+    headers: {
+      ...authHeaders(),
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      full_name: fullName,
+    }),
+  });
+
+  return parseResponse(response, "Could not update your profile.");
+}
