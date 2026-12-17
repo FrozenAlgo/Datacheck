@@ -1,12 +1,14 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import {
   previewCleaning,
   downloadCleanedFile,
   previewSavedDataset,
   downloadCleanedSavedDataset,
+  fetchCleaningHistory,
+  downloadCleaningJob,
   formatError,
 } from "@/lib/api";
 import { useWorkspace } from "@/components/workspace/WorkspaceProvider";
@@ -33,6 +35,12 @@ export default function CleaningPage() {
   const [dropColumnsText, setDropColumnsText] = useState("");
   const [cleaning, setCleaning] = useState(false);
   const [downloading, setDownloading] = useState(false);
+
+  const [history, setHistory] = useState([]);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyError, setHistoryError] = useState("");
+  const [downloadingJob, setDownloadingJob] = useState(null);
+
   const [error, setError] = useState("");
 
   const activeFile = localFile || workspaceFile;
@@ -116,6 +124,65 @@ export default function CleaningPage() {
       setDownloading(false);
     }
   }
+
+
+  useEffect(() => {
+    if (!datasetId) {
+      setHistory([]);
+      return;
+    }
+
+    let cancelled = false;
+
+    async function loadHistory() {
+      setHistoryLoading(true);
+      setHistoryError("");
+
+      try {
+        const data = await fetchCleaningHistory(datasetId);
+
+        if (!cancelled) {
+          setHistory(data.history || []);
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setHistoryError(formatError(err));
+        }
+      } finally {
+        if (!cancelled) {
+          setHistoryLoading(false);
+        }
+      }
+    }
+
+    loadHistory();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [datasetId]);
+
+  async function handleHistoryDownload(jobId) {
+    setDownloadingJob(jobId);
+    setHistoryError("");
+
+    try {
+      const blob = await downloadCleaningJob(jobId);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+
+      a.href = url;
+      a.download = `datacheck_cleaned_${jobId}.csv`;
+      a.click();
+
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      setHistoryError(formatError(err));
+    } finally {
+      setDownloadingJob(null);
+    }
+  }
+
 
   const summary = cleanSummary;
   const preview = cleanPreview || [];
@@ -341,6 +408,88 @@ export default function CleaningPage() {
           )}
         </section>
       </div>
+
+      <section className="p-5 rounded-xl bg-surface-container-lowest border border-outline-variant shadow-[var(--shadow-sm)] flex flex-col gap-4">
+        <div>
+          <h3 className="font-headline text-lg font-semibold text-on-surface">
+            Cleaning History
+          </h3>
+          <p className="text-[13px] text-on-surface-variant mt-1">
+            Review previous cleaning operations and download saved results.
+          </p>
+        </div>
+
+        {!datasetId && (
+          <p className="text-[13px] text-on-surface-variant">
+            Analyse or open a saved dataset to view its cleaning history.
+          </p>
+        )}
+
+        {historyLoading && (
+          <p className="text-[13px] text-on-surface-variant">
+            Loading cleaning history...
+          </p>
+        )}
+
+        {historyError && (
+          <p className="text-[13px] text-error">
+            {historyError}
+          </p>
+        )}
+
+        {!historyLoading && datasetId && history.length === 0 && !historyError && (
+          <p className="text-[13px] text-on-surface-variant">
+            No cleaning operations recorded yet.
+          </p>
+        )}
+
+        {history.map((job) => (
+          <div
+            key={job.id}
+            className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 p-4 rounded-lg border border-outline-variant bg-surface-container-low"
+          >
+            <div className="flex flex-col gap-1">
+              <p className="text-[13px] font-semibold text-on-surface">
+                Cleaning Job #{job.id}
+              </p>
+
+              <p className="text-[12px] text-on-surface-variant">
+                {job.created_at
+                  ? new Date(job.created_at).toLocaleString()
+                  : "Date unavailable"}
+              </p>
+
+              <p className="text-[12px] text-on-surface-variant">
+                {formatNumber(job.rows_before)} rows → {formatNumber(job.rows_after)} rows
+              </p>
+
+              <div className="flex flex-wrap gap-2 mt-2">
+                {Object.entries(job.operations || {}).map(([key, value]) => (
+                  <Badge key={key} variant="secondary">
+                    {key.replaceAll("_", " ")}: {String(value)}
+                  </Badge>
+                ))}
+              </div>
+            </div>
+
+            {job.download_available ? (
+              <button
+                type="button"
+                onClick={() => handleHistoryDownload(job.id)}
+                disabled={downloadingJob === job.id}
+                className="px-3 py-2 rounded-md border border-outline-variant text-[12px] font-medium text-on-surface hover:border-primary disabled:opacity-50"
+              >
+                {downloadingJob === job.id ? "Downloading..." : "Download CSV"}
+              </button>
+            ) : (
+              <span className="text-[12px] text-on-surface-variant">
+                No saved output
+              </span>
+            )}
+          </div>
+        ))}
+      </section>
+
     </div>
   );
 }

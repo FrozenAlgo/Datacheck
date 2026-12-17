@@ -330,3 +330,41 @@ export async function reanalyzeSavedDataset(datasetId) {
     "Could not re-analyze saved dataset."
   );
 }
+
+
+
+export async function fetchCleaningHistory(datasetId) {
+  const response = await fetch(
+    `${API_URL}/datasets/${datasetId}/cleaning-history`,
+    {
+      headers: authHeaders(),
+      cache: "no-store",
+    }
+  );
+
+  return parseResponse(response, "Could not load cleaning history.");
+}
+
+export async function downloadCleaningJob(jobId) {
+  const response = await fetch(
+    `${API_URL}/cleaning-jobs/${jobId}/download`,
+    {
+      headers: authHeaders(),
+    }
+  );
+
+  if (!response.ok) {
+    let detail = "Could not download cleaned file.";
+
+    try {
+      const data = await response.json();
+      detail = data.detail || detail;
+    } catch {
+      // Ignore invalid JSON responses.
+    }
+
+    throw new Error(detail);
+  }
+
+  return response.blob();
+}
