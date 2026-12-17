@@ -146,3 +146,13 @@ export async function fetchDashboardStats() {
 
   return parseResponse(response, "Could not load dashboard statistics.");
 }
+
+
+export async function fetchReports() {
+  const response = await fetch(`${API_URL}/reports`, {
+    headers: authHeaders(),
+    cache: "no-store",
+  });
+
+  return parseResponse(response, "Could not load reports.");
+}

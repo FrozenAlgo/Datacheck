@@ -532,6 +532,65 @@ def get_dataset_report(
     }
 
 
+@app.get("/reports")
+def get_reports(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    reports = (
+        db.query(AnalysisReport, Dataset)
+        .join(Dataset, AnalysisReport.dataset_id == Dataset.id)
+        .filter(Dataset.user_id == current_user.id)
+        .order_by(AnalysisReport.created_at.desc())
+        .all()
+    )
+
+    results = []
+
+    for report, dataset in reports:
+        data = report.report_data or {}
+
+        rows = data.get("total_rows", 0) or 0
+        columns = data.get("total_columns", 0) or 0
+        cells = rows * columns
+
+        if cells <= 0:
+            quality_score = 100
+        else:
+            missing_ratio = (
+                (data.get("total_missing_values", 0) or 0) / cells
+            )
+            duplicate_ratio = (
+                (data.get("duplicate_rows", 0) or 0) / rows
+                if rows > 0 else 0
+            )
+
+            penalty = missing_ratio * 55 + duplicate_ratio * 35
+            quality_score = max(
+                0,
+                min(100, round(100 - penalty * 100))
+            )
+
+        results.append({
+            "id": report.id,
+            "dataset_id": dataset.id,
+            "filename": dataset.filename,
+            "file_format": dataset.file_format,
+            "created_at": (
+                report.created_at.isoformat()
+                if report.created_at else None
+            ),
+            "total_rows": rows,
+            "total_columns": columns,
+            "total_missing_values": data.get(
+                "total_missing_values", 0
+            ),
+            "duplicate_rows": data.get("duplicate_rows", 0),
+            "quality_score": quality_score,
+        })
+
+    return results
+
 
 @app.delete("/datasets/{dataset_id}")
 def delete_dataset(
