@@ -410,6 +410,7 @@ export default function OverviewPage() {
 
   return (
     <div className="flex flex-col gap-4">
+      <UsageCard usage={usage} />
       {/* Dashboard heading */}
       <section className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 pb-3 border-b border-outline-variant">
         <div className="flex flex-col gap-1 max-w-2xl">
