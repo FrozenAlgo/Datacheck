@@ -82,6 +82,33 @@ export function WorkspaceProvider({ children }) {
     [filename, fileSize, persistMeta]
   );
 
+  const setSavedDataset = useCallback(
+    (dataset, nextReport) => {
+      const name = dataset.filename || "dataset";
+      const size = dataset.file_size_bytes || 0;
+      const when = dataset.created_at || new Date().toISOString();
+
+      setFile(null);
+      setFilename(name);
+      setFileSize(size);
+      setDatasetId(dataset.id);
+      setReport(nextReport);
+      setCleanSummary(null);
+      setCleanPreview(null);
+      setAnalysedAt(when);
+
+      persistMeta({
+        datasetId: dataset.id,
+        filename: name,
+        fileSize: size,
+        report: nextReport,
+        analysedAt: when,
+        cleanSummary: null,
+      });
+    },
+    [persistMeta]
+  );
+
   const setCleaningResult = useCallback(
     (summary, preview) => {
       setCleanSummary(summary);
@@ -130,6 +157,7 @@ export function WorkspaceProvider({ children }) {
       hasAnalysis: Boolean(report),
       setFile,
       setAnalysisResult,
+      setSavedDataset,
       setCleaningResult,
       clearWorkspace,
     }),
@@ -144,6 +172,7 @@ export function WorkspaceProvider({ children }) {
       cleanPreview,
       analysedAt,
       setAnalysisResult,
+      setSavedDataset,
       setCleaningResult,
       clearWorkspace,
     ]

@@ -3,6 +3,8 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useWorkspace } from "@/components/workspace/WorkspaceProvider";
 import {
   fetchDatasets,
   fetchDatasetReport,
@@ -52,6 +54,10 @@ export default function DatasetsPage() {
   const [reportError, setReportError] = useState("");
   const [downloadingId, setDownloadingId] = useState(null);
 
+  const router = useRouter();
+  const { setSavedDataset } = useWorkspace();
+  const [openingId, setOpeningId] = useState(null);
+
   const loadDatasets = useCallback(async () => {
     setLoading(true);
     setError("");
@@ -85,6 +91,22 @@ export default function DatasetsPage() {
       setReportError(formatError(err));
     } finally {
       setReportLoading(false);
+    }
+  }
+
+  async function handleOpenWorkspace(dataset) {
+    setOpeningId(dataset.id);
+    setError("");
+
+    try {
+      const data = await fetchDatasetReport(dataset.id);
+
+      setSavedDataset(dataset, data.report);
+      router.push("/analysis");
+    } catch (err) {
+      setError(formatError(err));
+    } finally {
+      setOpeningId(null);
     }
   }
 
@@ -324,6 +346,14 @@ export default function DatasetsPage() {
                     </td>
 
                     <td className="px-4 py-3 text-right whitespace-nowrap">
+                      <button
+                        type="button"
+                        onClick={() => handleOpenWorkspace(dataset)}
+                        disabled={openingId === dataset.id}
+                        className="text-[12px] font-medium text-primary hover:underline mr-3 disabled:opacity-50"
+                      >
+                        {openingId === dataset.id ? "Opening..." : "Open"}
+                      </button>
                       <button
                         type="button"
                         onClick={() => handleViewReport(dataset)}
