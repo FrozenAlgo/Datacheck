@@ -14,11 +14,18 @@ from fastapi import (
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 from app.cleaner import clean_dataframe
 from app.analyzer import generate_report
 from app.database import get_db
-from app.models import User, Dataset, AnalysisReport, CleaningJob, Plan
+from app.models import (
+    User,
+    Dataset,
+    AnalysisReport,
+    CleaningJob,
+    Plan,
+    AnalysisUsage,
+)
 
 import re
 from pydantic import BaseModel, Field
@@ -45,6 +52,7 @@ from reportlab.platypus import (
 from xml.sax.saxutils import escape
 
 from app.storage import upload_file, download_file, delete_file
+from sqlalchemy import func
 
 def parse_drop_columns(value):
     """Accept JSON lists, Python-style lists, or comma-separated names."""
@@ -221,6 +229,7 @@ def get_me(
 
 
 
+
 @app.post("/analyze")
 async def analyze_file(
     file: UploadFile = File(...),
@@ -240,8 +249,112 @@ async def analyze_file(
     uploaded_to_storage = False
 
     try:
-        contents = await file.read()
+        # Lock the user row to prevent simultaneous uploads
+        # from bypassing their plan limits.
+        locked_user = (
+            db.query(User)
+            .filter(User.id == current_user.id)
+            .with_for_update()
+            .first()
+        )
 
+        if not locked_user or not locked_user.is_active:
+            raise HTTPException(
+                status_code=401,
+                detail="Your account is unavailable."
+            )
+
+        plan = locked_user.plan
+
+        if not plan or not plan.is_active:
+            raise HTTPException(
+                status_code=403,
+                detail="Your account does not have an active plan."
+            )
+
+        # Check the number of stored datasets.
+        dataset_count = (
+            db.query(Dataset)
+            .filter(Dataset.user_id == locked_user.id)
+            .count()
+        )
+
+        if dataset_count >= plan.max_datasets:
+            raise HTTPException(
+                status_code=403,
+                detail=(
+                    f"You have reached your plan limit of "
+                    f"{plan.max_datasets} datasets. "
+                    "Delete an existing dataset to upload another."
+                )
+            )
+
+        # Read only up to the allowed file size plus one byte.
+        # This prevents oversized files from being loaded fully into memory.
+        chunks = []
+        total_size = 0
+
+        while True:
+            remaining = plan.max_file_size_bytes + 1 - total_size
+            chunk = await file.read(min(1024 * 1024, remaining))
+
+            if not chunk:
+                break
+
+            chunks.append(chunk)
+            total_size += len(chunk)
+
+            if total_size > plan.max_file_size_bytes:
+                raise HTTPException(
+                    status_code=413,
+                    detail=(
+                        f"File exceeds your plan's maximum file size "
+                        f"of {plan.max_file_size_bytes // (1024 * 1024)} MB."
+                    )
+                )
+
+        contents = b"".join(chunks)
+
+        # Check total storage allowance.
+        current_storage = (
+            db.query(func.coalesce(func.sum(Dataset.file_size_bytes), 0))
+            .filter(Dataset.user_id == locked_user.id)
+            .scalar()
+            or 0
+        )
+
+        if current_storage + total_size > plan.max_storage_bytes:
+            raise HTTPException(
+                status_code=403,
+                detail="You have reached your plan's total storage allowance."
+            )
+
+        # Check rolling analysis allowance.
+        period_start = (
+            datetime.now(timezone.utc)
+            - timedelta(days=plan.analysis_period_days)
+        )
+
+        analyses_used = (
+            db.query(AnalysisUsage)
+            .filter(
+                AnalysisUsage.user_id == locked_user.id,
+                AnalysisUsage.created_at >= period_start,
+            )
+            .count()
+        )
+
+        if analyses_used >= plan.max_analyses_per_period:
+            raise HTTPException(
+                status_code=429,
+                detail=(
+                    f"You have used all {plan.max_analyses_per_period} "
+                    f"analyses allowed in your "
+                    f"{plan.analysis_period_days}-day period."
+                )
+            )
+
+        # Read and analyze the uploaded dataset.
         if extension == "csv":
             df = pd.read_csv(BytesIO(contents))
         else:
@@ -258,12 +371,12 @@ async def analyze_file(
 
         report = generate_report(df)
 
-        # Create dataset record and generate its database ID.
+        # Create dataset record.
         dataset = Dataset(
-            user_id=current_user.id,
+            user_id=locked_user.id,
             filename=filename,
             file_format=extension,
-            file_size_bytes=len(contents),
+            file_size_bytes=total_size,
             row_count=len(df),
             column_count=len(df.columns),
         )
@@ -271,9 +384,9 @@ async def analyze_file(
         db.add(dataset)
         db.flush()
 
-        # Store the original file in Cloudflare R2.
+        # Upload original file to Cloudflare R2.
         storage_key = (
-            f"users/{current_user.id}/"
+            f"users/{locked_user.id}/"
             f"datasets/{dataset.id}/original.{extension}"
         )
 
@@ -284,9 +397,9 @@ async def analyze_file(
         )
         uploaded_to_storage = True
 
-        # Save the R2 object location in PostgreSQL.
         dataset.storage_key = storage_key
 
+        # Save analysis report.
         analysis = AnalysisReport(
             dataset_id=dataset.id,
             quality_score=None,
@@ -294,6 +407,16 @@ async def analyze_file(
         )
 
         db.add(analysis)
+
+        # Record successful analysis usage.
+        usage = AnalysisUsage(
+            user_id=locked_user.id,
+            dataset_id=dataset.id,
+        )
+
+        db.add(usage)
+
+        # Save dataset, report and usage together.
         db.commit()
 
         return {
@@ -309,10 +432,9 @@ async def analyze_file(
     except Exception:
         db.rollback()
 
-        # Avoid leaving an orphaned R2 file if the DB operation fails.
+        # Remove uploaded file if the database transaction fails.
         if uploaded_to_storage and storage_key:
             try:
-                from app.storage import delete_file
                 delete_file(storage_key)
             except Exception:
                 pass
