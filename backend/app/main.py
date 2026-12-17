@@ -541,6 +541,64 @@ def load_dataframe(contents, filename):
     )
 
 
+def save_cleaning_job(
+    db,
+    dataset,
+    user_id,
+    cleaned_df,
+    summary,
+    options,
+):
+    output = StringIO()
+    cleaned_df.to_csv(output, index=False)
+    cleaned_contents = output.getvalue().encode("utf-8")
+
+    job = CleaningJob(
+        dataset_id=dataset.id,
+        operations={
+            "summary": summary,
+            "options": options,
+        },
+        rows_before=summary["rows_before"],
+        rows_after=summary["rows_after"],
+    )
+
+    storage_key = None
+    uploaded = False
+
+    try:
+        db.add(job)
+        db.flush()
+
+        storage_key = (
+            f"users/{user_id}/datasets/{dataset.id}/"
+            f"cleaning/{job.id}.csv"
+        )
+
+        upload_file(
+            cleaned_contents,
+            storage_key,
+            "text/csv",
+        )
+        uploaded = True
+
+        job.output_storage_key = storage_key
+        db.commit()
+
+        return job, cleaned_contents
+
+    except Exception:
+        db.rollback()
+
+        if uploaded and storage_key:
+            try:
+                delete_file(storage_key)
+            except Exception:
+                pass
+
+        raise
+
+
 @app.post("/datasets/{dataset_id}/analyze")
 def reanalyze_saved_dataset(
     dataset_id: int,
@@ -846,34 +904,30 @@ def download_cleaned_saved_dataset(
             drop_columns=selected_columns,
         )
 
-        job = CleaningJob(
-            dataset_id=dataset.id,
-            operations={
-                "summary": summary,
-                "options": {
-                    "remove_duplicates": remove_duplicates,
-                    "missing_strategy": missing_strategy,
-                    "constant_value": constant_value,
-                    "trim_whitespace": trim_whitespace,
-                    "drop_columns": selected_columns,
-                },
-            },
-            rows_before=summary["rows_before"],
-            rows_after=summary["rows_after"],
+        
+        options = {
+            "remove_duplicates": remove_duplicates,
+            "missing_strategy": missing_strategy,
+            "constant_value": constant_value,
+            "trim_whitespace": trim_whitespace,
+            "drop_columns": selected_columns,
+        }
+
+        job, cleaned_contents = save_cleaning_job(
+            db=db,
+            dataset=dataset,
+            user_id=current_user.id,
+            cleaned_df=cleaned_df,
+            summary=summary,
+            options=options,
         )
 
-        db.add(job)
-        db.commit()
-
-        output = StringIO()
-        cleaned_df.to_csv(output, index=False)
-        output.seek(0)
 
         base_name = dataset.filename.rsplit(".", 1)[0]
         safe_name = re.sub(r"[^A-Za-z0-9._-]", "_", base_name)
 
         return StreamingResponse(
-            iter([output.getvalue()]),
+            iter([cleaned_contents]),
             media_type="text/csv",
             headers={
                 "Content-Disposition":
@@ -940,30 +994,27 @@ async def clean_download(
             drop_columns=selected_columns,
         )
 
-        job = CleaningJob(
-            dataset_id=dataset.id,
-            operations={
-                "summary": summary,
-                "options": {
-                    "remove_duplicates": remove_duplicates,
-                    "missing_strategy": missing_strategy,
-                    "trim_whitespace": trim_whitespace,
-                    "drop_columns": selected_columns,
-                },
-            },
-            rows_before=summary["rows_before"],
-            rows_after=summary["rows_after"],
+        
+        options = {
+            "remove_duplicates": remove_duplicates,
+            "missing_strategy": missing_strategy,
+            "constant_value": constant_value,
+            "trim_whitespace": trim_whitespace,
+            "drop_columns": selected_columns,
+        }
+
+        job, cleaned_contents = save_cleaning_job(
+            db=db,
+            dataset=dataset,
+            user_id=current_user.id,
+            cleaned_df=cleaned_df,
+            summary=summary,
+            options=options,
         )
 
-        db.add(job)
-        db.commit()
-
-        output = StringIO()
-        cleaned_df.to_csv(output, index=False)
-        output.seek(0)
 
         return StreamingResponse(
-            iter([output.getvalue()]),
+            iter([cleaned_contents]),
             media_type="text/csv",
             headers={
                 "Content-Disposition":
