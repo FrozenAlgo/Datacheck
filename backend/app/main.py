@@ -1173,3 +1173,104 @@ def get_dashboard_stats(
         "cleaning_activity": list(cleaning_by_date.values())[-7:],
         "upload_activity": list(uploads_by_date.values())[-7:],
     }
+
+
+@app.get("/usage")
+def get_usage(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    user = (
+        db.query(User)
+        .filter(User.id == current_user.id)
+        .first()
+    )
+
+    if not user or not user.is_active:
+        raise HTTPException(
+            status_code=401,
+            detail="Your account is unavailable."
+        )
+
+    plan = user.plan
+
+    if not plan or not plan.is_active:
+        raise HTTPException(
+            status_code=403,
+            detail="Your account does not have an active plan."
+        )
+
+    # Current dataset count.
+    datasets_used = (
+        db.query(Dataset)
+        .filter(Dataset.user_id == user.id)
+        .count()
+    )
+
+    # Total original-file storage currently used.
+    storage_used = (
+        db.query(func.coalesce(func.sum(Dataset.file_size_bytes), 0))
+        .filter(Dataset.user_id == user.id)
+        .scalar()
+        or 0
+    )
+
+    # Rolling analysis period.
+    now = datetime.now(timezone.utc)
+    period_start = now - timedelta(days=plan.analysis_period_days)
+
+    usage_query = db.query(AnalysisUsage).filter(
+        AnalysisUsage.user_id == user.id,
+        AnalysisUsage.created_at >= period_start,
+    )
+
+    analyses_used = usage_query.count()
+
+    # The oldest current usage event is the next one to expire.
+    oldest_usage = (
+        db.query(func.min(AnalysisUsage.created_at))
+        .filter(
+            AnalysisUsage.user_id == user.id,
+            AnalysisUsage.created_at >= period_start,
+        )
+        .scalar()
+    )
+
+    next_analysis_reset_at = (
+        oldest_usage + timedelta(days=plan.analysis_period_days)
+        if oldest_usage else None
+    )
+
+    return {
+        "plan": {
+            "name": plan.name,
+            "code": plan.code,
+        },
+        "datasets": {
+            "used": datasets_used,
+            "limit": plan.max_datasets,
+            "remaining": max(0, plan.max_datasets - datasets_used),
+        },
+        "analyses": {
+            "used": analyses_used,
+            "limit": plan.max_analyses_per_period,
+            "remaining": max(
+                0,
+                plan.max_analyses_per_period - analyses_used,
+            ),
+            "period_days": plan.analysis_period_days,
+            "next_reset_at": (
+                next_analysis_reset_at.isoformat()
+                if next_analysis_reset_at else None
+            ),
+        },
+        "storage": {
+            "used_bytes": storage_used,
+            "limit_bytes": plan.max_storage_bytes,
+            "remaining_bytes": max(
+                0,
+                plan.max_storage_bytes - storage_used,
+            ),
+        },
+        "max_file_size_bytes": plan.max_file_size_bytes,
+    }

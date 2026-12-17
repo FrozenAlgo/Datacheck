@@ -207,3 +207,13 @@ export async function downloadReportPdf(reportId) {
 
   return response.blob();
 }
+
+
+export async function fetchUsage() {
+  const response = await fetch(`${API_URL}/usage`, {
+    headers: authHeaders(),
+    cache: "no-store",
+  });
+
+  return parseResponse(response, "Could not load account usage.");
+}

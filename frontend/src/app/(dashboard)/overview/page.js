@@ -14,6 +14,7 @@ import {
   fetchDatasets,
   fetchDatasetReport,
   fetchDashboardStats,
+  fetchUsage,
   formatError,
 } from "@/lib/api";
 
@@ -57,12 +58,111 @@ function formatBytes(bytes) {
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
+function UsageCard({ usage }) {
+  if (!usage) return null;
+
+  const usageItems = [
+    {
+      label: "Datasets",
+      used: usage.datasets.used,
+      limit: usage.datasets.limit,
+      detail: `${usage.datasets.remaining} remaining`,
+    },
+    {
+      label: "Analyses",
+      used: usage.analyses.used,
+      limit: usage.analyses.limit,
+      detail: `${usage.analyses.remaining} remaining`,
+    },
+    {
+      label: "Storage",
+      used: usage.storage.used_bytes,
+      limit: usage.storage.limit_bytes,
+      detail: `${formatBytes(usage.storage.used_bytes)} of ${formatBytes(usage.storage.limit_bytes)}`,
+    },
+  ];
+
+  return (
+    <section className="p-5 rounded-xl bg-surface-container-lowest border border-outline-variant shadow-[var(--shadow-sm)]">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-5">
+        <div>
+          <h3 className="font-headline text-lg font-semibold text-on-surface">
+            Plan & usage
+          </h3>
+          <p className="text-[13px] text-on-surface-variant mt-1">
+            Your current account limits and consumption.
+          </p>
+        </div>
+
+        <span className="px-3 py-1 rounded-full bg-primary-container text-on-primary-container text-xs font-semibold w-fit">
+          {usage.plan.name} Plan
+        </span>
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
+        {usageItems.map((item) => {
+          const percentage = item.limit > 0
+            ? Math.min((item.used / item.limit) * 100, 100)
+            : 0;
+
+          return (
+            <div key={item.label}>
+              <div className="flex justify-between items-center gap-2 mb-2">
+                <span className="text-sm font-medium text-on-surface">
+                  {item.label}
+                </span>
+                <span className="text-xs text-on-surface-variant">
+                  {item.label === "Storage"
+                    ? `${percentage.toFixed(1)}%`
+                    : `${item.used} / ${item.limit}`}
+                </span>
+              </div>
+
+              <div className="h-2 rounded-full bg-surface-container overflow-hidden">
+                <div
+                  className="h-full rounded-full bg-primary transition-all"
+                  style={{ width: `${percentage}%` }}
+                />
+              </div>
+
+              <p className="text-xs text-on-surface-variant mt-2">
+                {item.detail}
+              </p>
+            </div>
+          );
+        })}
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-5 pt-4 border-t border-outline-variant">
+        <div>
+          <p className="text-xs text-on-surface-variant">Maximum file size</p>
+          <p className="text-sm font-semibold text-on-surface mt-1">
+            {formatBytes(usage.max_file_size_bytes)}
+          </p>
+        </div>
+
+        <div>
+          <p className="text-xs text-on-surface-variant">Next analysis reset</p>
+          <p className="text-sm font-semibold text-on-surface mt-1">
+            {usage.analyses.next_reset_at
+              ? formatDate(usage.analyses.next_reset_at)
+              : "No pending reset"}
+          </p>
+          <p className="text-xs text-on-surface-variant mt-1">
+            Rolling {usage.analyses.period_days}-day period
+          </p>
+        </div>
+      </div>
+    </section>
+  );
+}
+
 export default function OverviewPage() {
   const [stats, setStats] = useState(null);
   const [datasets, setDatasets] = useState([]);
   const [selectedDataset, setSelectedDataset] = useState(null);
   const [report, setReport] = useState(null);
-
+  const [usage, setUsage] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -71,9 +171,10 @@ export default function OverviewPage() {
     setError("");
 
     try {
-      const [savedDatasets, dashboardStats] = await Promise.all([
+      const [savedDatasets, dashboardStats, usageData] = await Promise.all([
         fetchDatasets(),
         fetchDashboardStats(),
+        fetchUsage(),
       ]);
 
       const userDatasets = Array.isArray(savedDatasets)
@@ -82,6 +183,7 @@ export default function OverviewPage() {
 
       setDatasets(userDatasets);
       setStats(dashboardStats);
+      setUsage(usageData);
 
       if (userDatasets.length === 0) {
         setSelectedDataset(null);
@@ -186,6 +288,7 @@ export default function OverviewPage() {
   if (datasets.length === 0) {
     return (
       <div className="flex flex-col gap-4">
+        <UsageCard usage={usage} />
         <section className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 pb-3 border-b border-outline-variant">
           <div className="flex flex-col gap-1 max-w-2xl">
             <h2 className="font-headline text-2xl font-semibold text-on-surface text-balance">
