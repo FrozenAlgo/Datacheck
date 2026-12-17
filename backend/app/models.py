@@ -24,6 +24,13 @@ class User(Base):
     email = Column(String(255), unique=True, index=True, nullable=False)
     password_hash = Column(String(255), nullable=False)
     is_active = Column(Boolean, default=True, nullable=False)
+    plan_id = Column(
+        Integer,
+        ForeignKey("plans.id"),
+        nullable=True,
+    )
+
+    plan = relationship("Plan", back_populates="users")
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
     datasets = relationship(
@@ -107,3 +114,21 @@ class CleaningJob(Base):
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
     dataset = relationship("Dataset", back_populates="cleaning_jobs")
+
+class Plan(Base):
+    __tablename__ = "plans"
+
+    id = Column(Integer, primary_key=True, index=True)
+    code = Column(String(50), unique=True, nullable=False)
+    name = Column(String(100), nullable=False)
+
+    max_file_size_bytes = Column(BigInteger, nullable=False)
+    max_datasets = Column(Integer, nullable=False)
+    max_analyses_per_period = Column(Integer, nullable=False)
+    analysis_period_days = Column(Integer, nullable=False)
+    max_storage_bytes = Column(BigInteger, nullable=False)
+
+    is_active = Column(Boolean, default=True, nullable=False)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+    users = relationship("User", back_populates="plan")
