@@ -1034,6 +1034,115 @@ async def clean_download(
         )
 
 
+@app.get("/datasets/{dataset_id}/cleaning-history")
+def get_cleaning_history(
+    dataset_id: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    # Verify that this dataset belongs to the logged-in user.
+    dataset = (
+        db.query(Dataset)
+        .filter(
+            Dataset.id == dataset_id,
+            Dataset.user_id == current_user.id,
+        )
+        .first()
+    )
+
+    if not dataset:
+        raise HTTPException(
+            status_code=404,
+            detail="Dataset not found.",
+        )
+
+    jobs = (
+        db.query(CleaningJob)
+        .filter(CleaningJob.dataset_id == dataset.id)
+        .order_by(CleaningJob.created_at.desc())
+        .all()
+    )
+
+    return {
+        "dataset_id": dataset.id,
+        "filename": dataset.filename,
+        "total_jobs": len(jobs),
+        "history": [
+            {
+                "id": job.id,
+                "rows_before": job.rows_before,
+                "rows_after": job.rows_after,
+                "operations": (job.operations or {}).get("options", {}),
+                "summary": (job.operations or {}).get("summary", {}),
+                "created_at": (
+                    job.created_at.isoformat()
+                    if job.created_at else None
+                ),
+                "download_available": bool(job.output_storage_key),
+            }
+            for job in jobs
+        ],
+    }
+
+
+@app.get("/cleaning-jobs/{job_id}/download")
+def download_cleaning_job(
+    job_id: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    job = (
+        db.query(CleaningJob)
+        .join(Dataset, CleaningJob.dataset_id == Dataset.id)
+        .filter(
+            CleaningJob.id == job_id,
+            Dataset.user_id == current_user.id,
+        )
+        .first()
+    )
+
+    if not job:
+        raise HTTPException(
+            status_code=404,
+            detail="Cleaning job not found.",
+        )
+
+    if not job.output_storage_key:
+        raise HTTPException(
+            status_code=404,
+            detail="This cleaning job has no saved output file.",
+        )
+
+    try:
+        file_body, _ = download_file(job.output_storage_key)
+
+        safe_filename = f"datacheck_cleaned_{job.id}.csv"
+
+        def file_iterator():
+            try:
+                for chunk in file_body.iter_chunks(
+                    chunk_size=1024 * 1024
+                ):
+                    if chunk:
+                        yield chunk
+            finally:
+                file_body.close()
+
+        return StreamingResponse(
+            file_iterator(),
+            media_type="text/csv",
+            headers={
+                "Content-Disposition":
+                    f'attachment; filename="{safe_filename}"'
+            },
+        )
+
+    except Exception:
+        raise HTTPException(
+            status_code=502,
+            detail="Could not retrieve the cleaned file from storage.",
+        )
+
 
 @app.get("/datasets")
 def get_datasets(
