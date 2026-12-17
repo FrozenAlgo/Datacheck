@@ -1,15 +1,23 @@
+
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
 
 const WorkspaceContext = createContext(null);
-
 const META_KEY = "datacheck-workspace-meta";
 
 export function WorkspaceProvider({ children }) {
   const [file, setFile] = useState(null);
   const [filename, setFilename] = useState("");
   const [fileSize, setFileSize] = useState(0);
+  const [datasetId, setDatasetId] = useState(null);
   const [report, setReport] = useState(null);
   const [cleanSummary, setCleanSummary] = useState(null);
   const [cleanPreview, setCleanPreview] = useState(null);
@@ -19,9 +27,12 @@ export function WorkspaceProvider({ children }) {
   useEffect(() => {
     try {
       const raw = sessionStorage.getItem(META_KEY);
+
       if (raw) {
         const parsed = JSON.parse(raw);
+
         if (parsed?.report) {
+          setDatasetId(parsed.datasetId || null);
           setReport(parsed.report);
           setFilename(parsed.filename || "");
           setFileSize(parsed.fileSize || 0);
@@ -32,6 +43,7 @@ export function WorkspaceProvider({ children }) {
     } catch {
       /* ignore */
     }
+
     setReady(true);
   }, []);
 
@@ -44,18 +56,22 @@ export function WorkspaceProvider({ children }) {
   }, []);
 
   const setAnalysisResult = useCallback(
-    (nextFile, nextReport) => {
+    (nextFile, nextReport, nextDatasetId) => {
       const name = nextFile?.name || filename || "dataset";
       const size = nextFile?.size || fileSize || 0;
       const when = new Date().toISOString();
+
       setFile(nextFile || null);
       setFilename(name);
       setFileSize(size);
+      setDatasetId(nextDatasetId);
       setReport(nextReport);
       setCleanSummary(null);
       setCleanPreview(null);
       setAnalysedAt(when);
+
       persistMeta({
+        datasetId: nextDatasetId,
         filename: name,
         fileSize: size,
         report: nextReport,
@@ -70,7 +86,9 @@ export function WorkspaceProvider({ children }) {
     (summary, preview) => {
       setCleanSummary(summary);
       setCleanPreview(preview);
+
       persistMeta({
+        datasetId,
         filename,
         fileSize,
         report,
@@ -78,17 +96,19 @@ export function WorkspaceProvider({ children }) {
         cleanSummary: summary,
       });
     },
-    [filename, fileSize, report, analysedAt, persistMeta]
+    [datasetId, filename, fileSize, report, analysedAt, persistMeta]
   );
 
   const clearWorkspace = useCallback(() => {
     setFile(null);
     setFilename("");
     setFileSize(0);
+    setDatasetId(null);
     setReport(null);
     setCleanSummary(null);
     setCleanPreview(null);
     setAnalysedAt(null);
+
     try {
       sessionStorage.removeItem(META_KEY);
     } catch {
@@ -102,6 +122,7 @@ export function WorkspaceProvider({ children }) {
       file,
       filename,
       fileSize,
+      datasetId,
       report,
       cleanSummary,
       cleanPreview,
@@ -117,6 +138,7 @@ export function WorkspaceProvider({ children }) {
       file,
       filename,
       fileSize,
+      datasetId,
       report,
       cleanSummary,
       cleanPreview,
@@ -128,14 +150,18 @@ export function WorkspaceProvider({ children }) {
   );
 
   return (
-    <WorkspaceContext.Provider value={value}>{children}</WorkspaceContext.Provider>
+    <WorkspaceContext.Provider value={value}>
+      {children}
+    </WorkspaceContext.Provider>
   );
 }
 
 export function useWorkspace() {
   const ctx = useContext(WorkspaceContext);
+
   if (!ctx) {
     throw new Error("useWorkspace must be used within WorkspaceProvider");
   }
+
   return ctx;
 }

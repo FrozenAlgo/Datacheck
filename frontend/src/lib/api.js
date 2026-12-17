@@ -79,11 +79,14 @@ export async function previewCleaning(file, options) {
   return parseResponse(response, "Cleaning preview failed.");
 }
 
-export async function downloadCleanedFile(file, options) {
+export async function downloadCleanedFile(file, options, datasetId) {
   const formData = buildCleaningFormData(file, options);
+
+  formData.append("dataset_id", String(datasetId));
 
   const response = await fetch(`${API_URL}/clean/download`, {
     method: "POST",
+    headers: authHeaders(),
     body: formData,
   });
 

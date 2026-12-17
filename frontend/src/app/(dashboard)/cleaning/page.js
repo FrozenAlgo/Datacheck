@@ -12,6 +12,7 @@ export default function CleaningPage() {
     file: workspaceFile,
     filename,
     report,
+    datasetId,
     setFile,
     setCleaningResult,
     cleanSummary,
@@ -78,10 +79,18 @@ export default function CleaningPage() {
       );
       return;
     }
+    if (!datasetId) {
+      setError("Please analyse this dataset again before downloading cleaned output.");
+      return;
+    }
     setDownloading(true);
     setError("");
     try {
-      const blob = await downloadCleanedFile(activeFile, options());
+      const blob = await downloadCleanedFile(
+        activeFile,
+        options(),
+        datasetId
+      );
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;

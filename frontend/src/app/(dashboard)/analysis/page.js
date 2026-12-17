@@ -41,7 +41,7 @@ export default function AnalysisPage() {
     try {
       const data = await analyzeFile(activeFile);
       const nextReport = data.report ?? data;
-      setAnalysisResult(activeFile, nextReport);
+      setAnalysisResult(activeFile, nextReport, data.dataset_id);
     } catch (err) {
       setError(formatError(err));
     } finally {
