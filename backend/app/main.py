@@ -44,6 +44,9 @@ from reportlab.platypus import (
 )
 from xml.sax.saxutils import escape
 
+from app.storage import upload_file
+
+
 def parse_drop_columns(value):
     """Accept JSON lists, Python-style lists, or comma-separated names."""
 
@@ -206,6 +209,7 @@ def get_me(
     }
 
 
+
 @app.post("/analyze")
 async def analyze_file(
     file: UploadFile = File(...),
@@ -220,6 +224,9 @@ async def analyze_file(
             status_code=400,
             detail="Only CSV and XLSX files are supported."
         )
+
+    storage_key = None
+    uploaded_to_storage = False
 
     try:
         contents = await file.read()
@@ -240,9 +247,7 @@ async def analyze_file(
 
         report = generate_report(df)
 
-        
-
-        # Save dataset metadata
+        # Create dataset record and generate its database ID.
         dataset = Dataset(
             user_id=current_user.id,
             filename=filename,
@@ -255,7 +260,22 @@ async def analyze_file(
         db.add(dataset)
         db.flush()
 
-        # Save complete analysis report
+        # Store the original file in Cloudflare R2.
+        storage_key = (
+            f"users/{current_user.id}/"
+            f"datasets/{dataset.id}/original.{extension}"
+        )
+
+        upload_file(
+            contents,
+            storage_key,
+            file.content_type or "application/octet-stream",
+        )
+        uploaded_to_storage = True
+
+        # Save the R2 object location in PostgreSQL.
+        dataset.storage_key = storage_key
+
         analysis = AnalysisReport(
             dataset_id=dataset.id,
             quality_score=None,
@@ -268,18 +288,27 @@ async def analyze_file(
         return {
             "dataset_id": dataset.id,
             "filename": filename,
-            "report": report
+            "report": report,
         }
 
     except HTTPException:
         db.rollback()
         raise
 
-    except Exception as error:
+    except Exception:
         db.rollback()
+
+        # Avoid leaving an orphaned R2 file if the DB operation fails.
+        if uploaded_to_storage and storage_key:
+            try:
+                from app.storage import delete_file
+                delete_file(storage_key)
+            except Exception:
+                pass
+
         raise HTTPException(
-            status_code=400,
-            detail=f"Could not process file: {str(error)}"
+            status_code=500,
+            detail="Could not process and store the uploaded dataset."
         )
 
 
