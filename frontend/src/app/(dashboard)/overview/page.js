@@ -9,10 +9,11 @@ import Badge from "@/components/ui/Badge";
 import QualityBar from "@/components/ui/QualityBar";
 import MissingBarChart from "@/components/charts/MissingBarChart";
 import TypeMixChart from "@/components/charts/TypeMixChart";
-
+import WorkspaceCharts from "@/components/charts/WorkspaceCharts";
 import {
   fetchDatasets,
   fetchDatasetReport,
+  fetchDashboardStats,
   formatError,
 } from "@/lib/api";
 
@@ -57,6 +58,7 @@ function formatBytes(bytes) {
 }
 
 export default function OverviewPage() {
+  const [stats, setStats] = useState(null);
   const [datasets, setDatasets] = useState([]);
   const [selectedDataset, setSelectedDataset] = useState(null);
   const [report, setReport] = useState(null);
@@ -69,20 +71,25 @@ export default function OverviewPage() {
     setError("");
 
     try {
-      // Fetch only datasets belonging to the authenticated user.
-      const savedDatasets = await fetchDatasets();
+      const [savedDatasets, dashboardStats] = await Promise.all([
+        fetchDatasets(),
+        fetchDashboardStats(),
+      ]);
 
-      setDatasets(Array.isArray(savedDatasets) ? savedDatasets : []);
+      const userDatasets = Array.isArray(savedDatasets)
+        ? savedDatasets
+        : [];
 
-      if (!savedDatasets || savedDatasets.length === 0) {
+      setDatasets(userDatasets);
+      setStats(dashboardStats);
+
+      if (userDatasets.length === 0) {
         setSelectedDataset(null);
         setReport(null);
         return;
       }
 
-      // API already sorts datasets by newest first.
-      const latestDataset = savedDatasets[0];
-
+      const latestDataset = userDatasets[0];
       const savedReport = await fetchDatasetReport(latestDataset.id);
 
       setSelectedDataset(latestDataset);
@@ -335,6 +342,57 @@ export default function OverviewPage() {
           </Link>
         </div>
       </section>
+
+      {/* Workspace-wide statistics */}
+      <section
+        aria-label="Workspace statistics"
+        className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4"
+      >
+        <StatCard
+          label="Total datasets"
+          value={formatNumber(stats?.total_datasets ?? 0)}
+          detail="Saved in workspace"
+          icon="database"
+        />
+
+        <StatCard
+          label="Rows analysed"
+          value={formatNumber(stats?.rows_analysed ?? 0)}
+          detail="Across all datasets"
+          icon="table_rows"
+        />
+
+        <StatCard
+          label="Issues detected"
+          value={formatNumber(stats?.issues_detected ?? 0)}
+          detail="Missing values & duplicates"
+          icon="warning"
+          detailTone="warning"
+        />
+
+        <StatCard
+          label="Issues fixed"
+          value={formatNumber(stats?.issues_fixed ?? 0)}
+          detail="Through cleaning jobs"
+          icon="task_alt"
+          detailTone="success"
+        />
+      </section>
+
+      {/* Workspace-wide charts */}
+      <section>
+        <div className="mb-3">
+          <h3 className="font-headline text-lg font-semibold text-on-surface">
+            Workspace activity
+          </h3>
+          <p className="text-[13px] text-on-surface-variant mt-1">
+            Data quality and cleaning insights across your datasets.
+          </p>
+        </div>
+
+        <WorkspaceCharts stats={stats} />
+      </section>
+
 
       {/* Latest analysis information */}
       <section className="rounded-xl bg-surface-container-lowest border border-outline-variant shadow-[var(--shadow-sm)]">
