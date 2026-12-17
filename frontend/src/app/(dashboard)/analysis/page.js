@@ -96,6 +96,73 @@ export default function AnalysisPage() {
       </section>
 
       <section className="p-5 rounded-xl bg-surface-container-lowest border border-outline-variant shadow-[var(--shadow-sm)] flex flex-col gap-4">
+
+        {/* AI Analyst — Coming Soon */}
+        <section className="p-5 rounded-xl border border-outline-variant bg-surface-container-lowest shadow-[var(--shadow-sm)]">
+          <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
+            <div className="flex items-start gap-3">
+              <div className="w-11 h-11 shrink-0 rounded-lg bg-primary-container text-on-primary-container flex items-center justify-center">
+                <span className="material-symbols-outlined text-[24px]">
+                  auto_awesome
+                </span>
+              </div>
+
+              <div>
+                <h3 className="font-headline text-lg font-semibold text-on-surface">
+                  AI Analyst
+                </h3>
+                <p className="text-[13px] text-on-surface-variant mt-1 max-w-2xl">
+                  Go beyond traditional data analysis. Get intelligent insights,
+                  ask questions about your data, and receive smart cleaning
+                  recommendations.
+                </p>
+              </div>
+            </div>
+
+            <span className="shrink-0 self-start px-3 py-1 rounded-full bg-surface-container text-on-surface-variant text-[11px] font-semibold uppercase tracking-wide">
+              Coming Soon
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mt-5">
+            <div className="p-3 rounded-lg bg-surface-container-low">
+              <span className="material-symbols-outlined text-primary text-[20px]">
+                lightbulb
+              </span>
+              <p className="text-[13px] font-medium text-on-surface mt-2">
+                AI Dataset Insights
+              </p>
+              <p className="text-[12px] text-on-surface-variant mt-1">
+                Automatically explain patterns and unusual findings.
+              </p>
+            </div>
+
+            <div className="p-3 rounded-lg bg-surface-container-low">
+              <span className="material-symbols-outlined text-primary text-[20px]">
+                chat
+              </span>
+              <p className="text-[13px] font-medium text-on-surface mt-2">
+                Ask Your Data
+              </p>
+              <p className="text-[12px] text-on-surface-variant mt-1">
+                Ask questions about your dataset in natural language.
+              </p>
+            </div>
+
+            <div className="p-3 rounded-lg bg-surface-container-low">
+              <span className="material-symbols-outlined text-primary text-[20px]">
+                auto_fix_high
+              </span>
+              <p className="text-[13px] font-medium text-on-surface mt-2">
+                Smart Cleaning
+              </p>
+              <p className="text-[12px] text-on-surface-variant mt-1">
+                Get intelligent suggestions for fixing data-quality issues.
+              </p>
+            </div>
+          </div>
+        </section>
+
         <div className="flex flex-col sm:flex-row sm:items-end gap-3">
           <label className="flex-1 flex flex-col gap-1.5">
             <span className="text-[13px] font-medium text-on-surface-variant">Dataset file</span>
