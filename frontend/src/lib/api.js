@@ -217,3 +217,21 @@ export async function fetchUsage() {
 
   return parseResponse(response, "Could not load account usage.");
 }
+
+
+
+export async function changePassword(currentPassword, newPassword) {
+  const response = await fetch(`${API_URL}/auth/change-password`, {
+    method: "POST",
+    headers: {
+      ...authHeaders(),
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      current_password: currentPassword,
+      new_password: newPassword,
+    }),
+  });
+
+  return parseResponse(response, "Could not update password.");
+}
