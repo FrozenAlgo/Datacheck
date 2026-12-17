@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import {
   fetchReports,
   fetchDatasetReport,
+  downloadReportPdf,
   formatError,
 } from "@/lib/api";
 import { formatNumber } from "@/lib/report-utils";
@@ -54,6 +55,7 @@ export default function ReportsPage() {
   const [selectedReport, setSelectedReport] = useState(null);
   const [reportLoading, setReportLoading] = useState(false);
   const [reportError, setReportError] = useState("");
+  const [downloadingReportId, setDownloadingReportId] = useState(null);
 
   const loadReports = useCallback(async () => {
     setLoading(true);
@@ -89,6 +91,30 @@ export default function ReportsPage() {
       setReportError(formatError(err));
     } finally {
       setReportLoading(false);
+    }
+  }
+
+  async function handleDownloadPdf(item) {
+    setDownloadingReportId(item.id);
+    setError("");
+
+    try {
+      const blob = await downloadReportPdf(item.id);
+      const url = window.URL.createObjectURL(blob);
+
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `DataCheck_Report_${item.id}.pdf`;
+
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+
+      window.URL.revokeObjectURL(url);
+    } catch (err) {
+      setError(formatError(err));
+    } finally {
+      setDownloadingReportId(null);
     }
   }
 
@@ -251,13 +277,26 @@ export default function ReportsPage() {
                     </td>
 
                     <td className="px-4 py-3">
-                      <button
-                        type="button"
-                        onClick={() => handleViewReport(item)}
-                        className="text-[12px] font-medium text-secondary hover:underline whitespace-nowrap"
-                      >
-                        View report
-                      </button>
+                      <div className="flex items-center gap-3">
+                        <button
+                          type="button"
+                          onClick={() => handleViewReport(item)}
+                          className="text-[12px] font-medium text-secondary hover:underline whitespace-nowrap"
+                        >
+                          View report
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => handleDownloadPdf(item)}
+                          disabled={downloadingReportId === item.id}
+                          className="text-[12px] font-medium text-primary hover:underline whitespace-nowrap disabled:opacity-50"
+                        >
+                          {downloadingReportId === item.id
+                            ? "Downloading..."
+                            : "Download PDF"}
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))}

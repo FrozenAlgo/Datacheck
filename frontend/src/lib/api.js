@@ -156,3 +156,28 @@ export async function fetchReports() {
 
   return parseResponse(response, "Could not load reports.");
 }
+
+
+export async function downloadReportPdf(reportId) {
+  const response = await fetch(
+    `${API_URL}/reports/${reportId}/download`,
+    {
+      headers: authHeaders(),
+    }
+  );
+
+  if (!response.ok) {
+    let detail = "Could not download PDF report.";
+
+    try {
+      const data = await response.json();
+      detail = data.detail || detail;
+    } catch {
+      // Ignore invalid JSON responses.
+    }
+
+    throw new Error(detail);
+  }
+
+  return response.blob();
+}

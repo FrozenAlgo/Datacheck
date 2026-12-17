@@ -10,3 +10,4 @@ alembic
 python-dotenv
 pwdlib[argon2]
 PyJWT[crypto]
+reportlab

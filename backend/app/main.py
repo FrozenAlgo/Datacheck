@@ -1,4 +1,3 @@
-
 import ast
 import json
 from io import BytesIO, StringIO
@@ -32,6 +31,18 @@ from app.security import (
     get_current_user,
 )
 
+from reportlab.lib import colors
+from reportlab.lib.pagesizes import A4
+from reportlab.lib.styles import getSampleStyleSheet
+from reportlab.lib.units import mm
+from reportlab.platypus import (
+    SimpleDocTemplate,
+    Paragraph,
+    Spacer,
+    Table,
+    TableStyle,
+)
+from xml.sax.saxutils import escape
 
 def parse_drop_columns(value):
     """Accept JSON lists, Python-style lists, or comma-separated names."""
@@ -590,6 +601,156 @@ def get_reports(
         })
 
     return results
+
+
+@app.get("/reports/{report_id}/download")
+def download_report_pdf(
+    report_id: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    result = (
+        db.query(AnalysisReport, Dataset)
+        .join(Dataset, AnalysisReport.dataset_id == Dataset.id)
+        .filter(
+            AnalysisReport.id == report_id,
+            Dataset.user_id == current_user.id,
+        )
+        .first()
+    )
+
+    if not result:
+        raise HTTPException(
+            status_code=404,
+            detail="Report not found."
+        )
+
+    analysis, dataset = result
+    data = analysis.report_data or {}
+
+    rows = data.get("total_rows", 0) or 0
+    columns = data.get("total_columns", 0) or 0
+    cells = rows * columns
+
+    if cells <= 0:
+        quality_score = 100
+    else:
+        missing_ratio = (
+            (data.get("total_missing_values", 0) or 0) / cells
+        )
+        duplicate_ratio = (
+            (data.get("duplicate_rows", 0) or 0) / rows
+            if rows else 0
+        )
+        penalty = missing_ratio * 55 + duplicate_ratio * 35
+        quality_score = max(0, min(100, round(100 - penalty * 100)))
+
+    buffer = BytesIO()
+
+    document = SimpleDocTemplate(
+        buffer,
+        pagesize=A4,
+        rightMargin=18 * mm,
+        leftMargin=18 * mm,
+        topMargin=18 * mm,
+        bottomMargin=18 * mm,
+    )
+
+    styles = getSampleStyleSheet()
+    story = []
+
+    story.append(Paragraph("DataCheck Quality Report", styles["Title"]))
+    story.append(Spacer(1, 8))
+
+    story.append(Paragraph(
+        f"<b>Dataset:</b> {escape(dataset.filename)}",
+        styles["Normal"],
+    ))
+    story.append(Paragraph(
+        f"<b>Format:</b> {escape(dataset.file_format.upper())}",
+        styles["Normal"],
+    ))
+    story.append(Paragraph(
+        f"<b>Report date:</b> {analysis.created_at.strftime('%d %B %Y, %H:%M') if analysis.created_at else 'N/A'}",
+        styles["Normal"],
+    ))
+
+    story.append(Spacer(1, 18))
+    story.append(Paragraph("Quality Summary", styles["Heading2"]))
+
+    summary_data = [
+        ["Metric", "Result"],
+        ["Quality score", f"{quality_score}/100"],
+        ["Total rows", f"{rows:,}"],
+        ["Total columns", f"{columns:,}"],
+        ["Missing values", f"{data.get('total_missing_values', 0):,}"],
+        ["Duplicate rows", f"{data.get('duplicate_rows', 0):,}"],
+    ]
+
+    summary_table = Table(summary_data, colWidths=[75 * mm, 75 * mm])
+    summary_table.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#172554")),
+        ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+        ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
+        ("BACKGROUND", (0, 1), (-1, -1), colors.HexColor("#F1F5F9")),
+        ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#CBD5E1")),
+        ("PADDING", (0, 0), (-1, -1), 8),
+    ]))
+
+    story.append(summary_table)
+    story.append(Spacer(1, 20))
+
+    story.append(Paragraph("Column Profile", styles["Heading2"]))
+    story.append(Spacer(1, 8))
+
+    column_data = [["Column", "Data type", "Missing", "Unique values"]]
+
+    for column in data.get("columns", []):
+        column_data.append([
+            str(column.get("name", "")),
+            str(column.get("data_type", "")),
+            str(column.get("missing_count", 0)),
+            str(column.get("unique_values", 0)),
+        ])
+
+    if len(column_data) == 1:
+        column_data.append(["No column information available", "", "", ""])
+
+    profile_table = Table(
+        column_data,
+        colWidths=[65 * mm, 35 * mm, 25 * mm, 35 * mm],
+        repeatRows=1,
+    )
+
+    profile_table.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#0F766E")),
+        ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+        ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
+        ("BACKGROUND", (0, 1), (-1, -1), colors.HexColor("#F8FAFC")),
+        ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#CBD5E1")),
+        ("PADDING", (0, 0), (-1, -1), 6),
+        ("FONTSIZE", (0, 0), (-1, -1), 8),
+    ]))
+
+    story.append(profile_table)
+
+    document.build(story)
+    buffer.seek(0)
+
+    safe_filename = re.sub(
+        r"[^A-Za-z0-9_-]",
+        "_",
+        dataset.filename.rsplit(".", 1)[0],
+    )
+
+    return StreamingResponse(
+        buffer,
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition":
+                f'attachment; filename="DataCheck_{safe_filename}_report.pdf"'
+        },
+    )
 
 
 @app.delete("/datasets/{dataset_id}")
