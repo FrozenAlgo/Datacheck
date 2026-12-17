@@ -18,7 +18,7 @@ from datetime import timedelta
 from app.cleaner import clean_dataframe
 from app.analyzer import generate_report
 from app.database import get_db
-from app.models import User, Dataset, AnalysisReport, CleaningJob
+from app.models import User, Dataset, AnalysisReport, CleaningJob, Plan
 
 import re
 from pydantic import BaseModel, Field
@@ -135,10 +135,22 @@ def register_user(
             detail="An account with this email already exists.",
         )
 
+    free_plan = db.query(Plan).filter(
+        Plan.code == "free",
+        Plan.is_active.is_(True),
+    ).first()
+
+    if not free_plan:
+        raise HTTPException(
+            status_code=503,
+            detail="Registration is temporarily unavailable.",
+        )
+
     user = User(
         full_name=data.full_name.strip(),
         email=email,
         password_hash=hash_password(data.password),
+        plan=free_plan,
     )
 
     try:
