@@ -598,6 +598,173 @@ async def clean_preview(
         )
 
 
+@app.post("/datasets/{dataset_id}/clean/preview")
+def preview_saved_dataset(
+    dataset_id: int,
+    remove_duplicates: bool = Form(False),
+    missing_strategy: str = Form("none"),
+    constant_value: str = Form("Unknown"),
+    trim_whitespace: bool = Form(False),
+    drop_columns: str = Form("[]"),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    dataset = (
+        db.query(Dataset)
+        .filter(
+            Dataset.id == dataset_id,
+            Dataset.user_id == current_user.id,
+        )
+        .first()
+    )
+
+    if not dataset:
+        raise HTTPException(status_code=404, detail="Dataset not found.")
+
+    if not dataset.storage_key:
+        raise HTTPException(
+            status_code=404,
+            detail="Original file is not available.",
+        )
+
+    try:
+        file_body, _ = download_file(dataset.storage_key)
+
+        try:
+            contents = file_body.read()
+        finally:
+            file_body.close()
+
+        df = load_dataframe(contents, dataset.filename)
+        selected_columns = parse_drop_columns(drop_columns)
+
+        cleaned_df, summary = clean_dataframe(
+            df,
+            remove_duplicates=remove_duplicates,
+            missing_strategy=missing_strategy,
+            constant_value=constant_value,
+            trim_whitespace=trim_whitespace,
+            drop_columns=selected_columns,
+        )
+
+        preview_df = cleaned_df.head(10).astype(object)
+        preview_df = preview_df.where(pd.notna(preview_df), None)
+
+        return {
+            "dataset_id": dataset.id,
+            "filename": dataset.filename,
+            "summary": summary,
+            "preview": preview_df.to_dict(orient="records"),
+        }
+
+    except HTTPException:
+        raise
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail=str(error))
+    except Exception:
+        raise HTTPException(
+            status_code=502,
+            detail="Could not retrieve or preview the saved dataset.",
+        )
+
+
+@app.post("/datasets/{dataset_id}/clean/download")
+def download_cleaned_saved_dataset(
+    dataset_id: int,
+    remove_duplicates: bool = Form(False),
+    missing_strategy: str = Form("none"),
+    constant_value: str = Form("Unknown"),
+    trim_whitespace: bool = Form(False),
+    drop_columns: str = Form("[]"),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    dataset = (
+        db.query(Dataset)
+        .filter(
+            Dataset.id == dataset_id,
+            Dataset.user_id == current_user.id,
+        )
+        .first()
+    )
+
+    if not dataset:
+        raise HTTPException(status_code=404, detail="Dataset not found.")
+
+    if not dataset.storage_key:
+        raise HTTPException(
+            status_code=404,
+            detail="Original file is not available.",
+        )
+
+    try:
+        file_body, _ = download_file(dataset.storage_key)
+
+        try:
+            contents = file_body.read()
+        finally:
+            file_body.close()
+
+        df = load_dataframe(contents, dataset.filename)
+        selected_columns = parse_drop_columns(drop_columns)
+
+        cleaned_df, summary = clean_dataframe(
+            df,
+            remove_duplicates=remove_duplicates,
+            missing_strategy=missing_strategy,
+            constant_value=constant_value,
+            trim_whitespace=trim_whitespace,
+            drop_columns=selected_columns,
+        )
+
+        job = CleaningJob(
+            dataset_id=dataset.id,
+            operations={
+                "summary": summary,
+                "options": {
+                    "remove_duplicates": remove_duplicates,
+                    "missing_strategy": missing_strategy,
+                    "constant_value": constant_value,
+                    "trim_whitespace": trim_whitespace,
+                    "drop_columns": selected_columns,
+                },
+            },
+            rows_before=summary["rows_before"],
+            rows_after=summary["rows_after"],
+        )
+
+        db.add(job)
+        db.commit()
+
+        output = StringIO()
+        cleaned_df.to_csv(output, index=False)
+        output.seek(0)
+
+        base_name = dataset.filename.rsplit(".", 1)[0]
+        safe_name = re.sub(r"[^A-Za-z0-9._-]", "_", base_name)
+
+        return StreamingResponse(
+            iter([output.getvalue()]),
+            media_type="text/csv",
+            headers={
+                "Content-Disposition":
+                    f'attachment; filename="{safe_name}_cleaned.csv"'
+            },
+        )
+
+    except HTTPException:
+        db.rollback()
+        raise
+    except ValueError as error:
+        db.rollback()
+        raise HTTPException(status_code=400, detail=str(error))
+    except Exception:
+        db.rollback()
+        raise HTTPException(
+            status_code=502,
+            detail="Could not clean or download the saved dataset.",
+        )
+
 
 @app.post("/clean/download")
 async def clean_download(

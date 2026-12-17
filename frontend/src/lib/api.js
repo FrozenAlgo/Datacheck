@@ -132,6 +132,70 @@ export async function downloadCleanedFile(file, options, datasetId) {
   return response.blob();
 }
 
+function buildSavedCleaningFormData(options = {}) {
+  const formData = new FormData();
+
+  formData.append(
+    "remove_duplicates",
+    String(options.removeDuplicates ?? true)
+  );
+  formData.append("missing_strategy", options.missingStrategy ?? "none");
+  formData.append("constant_value", options.constantValue ?? "Unknown");
+  formData.append(
+    "trim_whitespace",
+    String(options.trimWhitespace ?? false)
+  );
+  formData.append(
+    "drop_columns",
+    JSON.stringify(options.dropColumns ?? [])
+  );
+
+  return formData;
+}
+
+export async function previewSavedDataset(datasetId, options) {
+  const formData = buildSavedCleaningFormData(options);
+
+  const response = await fetch(
+    `${API_URL}/datasets/${datasetId}/clean/preview`,
+    {
+      method: "POST",
+      headers: authHeaders(),
+      body: formData,
+    }
+  );
+
+  return parseResponse(response, "Cleaning preview failed.");
+}
+
+export async function downloadCleanedSavedDataset(datasetId, options) {
+  const formData = buildSavedCleaningFormData(options);
+
+  const response = await fetch(
+    `${API_URL}/datasets/${datasetId}/clean/download`,
+    {
+      method: "POST",
+      headers: authHeaders(),
+      body: formData,
+    }
+  );
+
+  if (!response.ok) {
+    let detail = "Could not download cleaned dataset.";
+
+    try {
+      const data = await response.json();
+      detail = data.detail || detail;
+    } catch {
+      // Ignore invalid JSON responses.
+    }
+
+    throw new Error(detail);
+  }
+
+  return response.blob();
+}
+
 function buildCleaningFormData(file, options = {}) {
   const formData = new FormData();
 

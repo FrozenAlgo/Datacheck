@@ -2,7 +2,13 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { previewCleaning, downloadCleanedFile, formatError } from "@/lib/api";
+import {
+  previewCleaning,
+  downloadCleanedFile,
+  previewSavedDataset,
+  downloadCleanedSavedDataset,
+  formatError,
+} from "@/lib/api";
 import { useWorkspace } from "@/components/workspace/WorkspaceProvider";
 import Badge from "@/components/ui/Badge";
 import { formatNumber } from "@/lib/report-utils";
@@ -50,18 +56,19 @@ export default function CleaningPage() {
   }
 
   async function handlePreview() {
-    if (!activeFile) {
-      setError(
-        filename
-          ? "Re-select the original file to run cleaning (files cannot be restored after refresh)."
-          : "Upload a dataset first."
-      );
+    if (!activeFile && !datasetId) {
+      setError("Upload or analyse a dataset first.");
       return;
     }
+
     setCleaning(true);
     setError("");
+
     try {
-      const data = await previewCleaning(activeFile, options());
+      const data = activeFile
+        ? await previewCleaning(activeFile, options())
+        : await previewSavedDataset(datasetId, options());
+
       setCleaningResult(data.summary, data.preview || []);
     } catch (err) {
       setError(formatError(err));
@@ -71,35 +78,37 @@ export default function CleaningPage() {
   }
 
   async function handleDownload() {
-    if (!activeFile) {
-      setError(
-        filename
-          ? "Re-select the original file to download cleaned output."
-          : "Upload a dataset first."
-      );
+    if (!activeFile && !datasetId) {
+      setError("Upload or analyse a dataset first.");
       return;
     }
+
     if (!datasetId) {
-      setError("Please analyse this dataset again before downloading cleaned output.");
+      setError("Please analyse this dataset before downloading cleaned output.");
       return;
     }
+
     setDownloading(true);
     setError("");
+
     try {
-      const blob = await downloadCleanedFile(
-        activeFile,
-        options(),
-        datasetId
-      );
+      const blob = activeFile
+        ? await downloadCleanedFile(activeFile, options(), datasetId)
+        : await downloadCleanedSavedDataset(datasetId, options());
+
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
+
       a.href = url;
-      const baseName = (activeFile.name || filename || "cleaned").replace(
+
+      const baseName = (activeFile?.name || filename || "cleaned").replace(
         /\.(csv|xlsx)$/i,
         ""
       );
+
       a.download = `${baseName}_cleaned.csv`;
       a.click();
+
       URL.revokeObjectURL(url);
     } catch (err) {
       setError(formatError(err));
@@ -232,7 +241,7 @@ export default function CleaningPage() {
             <button
               type="button"
               onClick={handlePreview}
-              disabled={cleaning || !activeFile}
+              disabled={cleaning || (!activeFile && !datasetId)}
               className="inline-flex items-center gap-2 px-4 py-2 rounded-md bg-primary text-on-primary text-[13px] font-medium hover:opacity-90 disabled:opacity-50"
             >
               {cleaning ? "Previewing…" : "Preview cleaning"}
@@ -240,7 +249,7 @@ export default function CleaningPage() {
             <button
               type="button"
               onClick={handleDownload}
-              disabled={downloading || !activeFile}
+              disabled={downloading || (!activeFile && !datasetId)}
               className="inline-flex items-center gap-2 px-4 py-2 rounded-md border border-outline-variant text-on-surface text-[13px] font-medium hover:border-primary disabled:opacity-50"
             >
               {downloading ? "Downloading…" : "Download cleaned CSV"}
