@@ -20,7 +20,7 @@ export default function TopBar({ title = "Overview", onMenuClick }) {
             type="button"
             className="hidden sm:inline-flex items-center gap-1 px-2 py-1 rounded-md bg-surface-container-low border border-outline-variant text-on-surface text-[13px] font-medium hover:bg-surface-container-high transition-colors"
           >
-            Acme Analytics
+            Analytics
             <span className="material-symbols-outlined text-[16px] text-on-surface-variant">unfold_more</span>
           </button>
           <span className="hidden sm:inline text-outline" aria-hidden="true">/</span>

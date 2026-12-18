@@ -215,8 +215,35 @@ export default function AnalysisPage() {
         )}
 
         {error && (
-          <div className="p-3 rounded-md bg-error-container text-on-error-container text-[13px]">
-            {error}
+          <div
+            role="alert"
+            className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 p-4 rounded-lg bg-error-container text-on-error-container"
+          >
+            <div className="flex items-start gap-3">
+              <span className="material-symbols-outlined text-[22px]">
+                error
+              </span>
+
+              <div>
+                <p className="text-[13px] font-semibold">
+                  Analysis couldn't be completed
+                </p>
+                <p className="mt-1 text-[12px]">
+                  {error}
+                </p>
+              </div>
+            </div>
+
+            {(activeFile || datasetId) && (
+              <button
+                type="button"
+                onClick={activeFile ? handleAnalyze : handleReanalyze}
+                disabled={loading}
+                className="shrink-0 px-3 py-2 rounded-md bg-error text-white text-[12px] font-medium hover:opacity-90 disabled:opacity-50"
+              >
+                {loading ? "Retrying..." : "Try again"}
+              </button>
+            )}
           </div>
         )}
       </section>
@@ -359,7 +386,7 @@ export default function AnalysisPage() {
         </>
       )}
 
-      {!report && !loading && (
+      {!report && !loading && !error && (
         <section className="p-10 rounded-xl bg-surface-container-lowest border border-outline-variant text-center shadow-[var(--shadow-sm)]">
           <div className="w-14 h-14 mx-auto rounded-xl bg-primary-container text-on-primary-container flex items-center justify-center mb-4">
             <span className="material-symbols-outlined text-[28px]">cloud_upload</span>
