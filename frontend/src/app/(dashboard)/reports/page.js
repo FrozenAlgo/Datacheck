@@ -2,6 +2,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import {
   fetchReports,
   fetchDatasetReport,
@@ -48,6 +49,8 @@ function QualityScore({ score }) {
 }
 
 export default function ReportsPage() {
+  const searchParams = useSearchParams();
+  const requestedReportId = searchParams.get("report");
   const [reports, setReports] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -77,6 +80,18 @@ export default function ReportsPage() {
   useEffect(() => {
     loadReports();
   }, [loadReports]);
+
+  useEffect(() => {
+    if (!requestedReportId || loading || !reports.length) return;
+
+    const matchingReport = reports.find(
+      (item) => String(item.id) === requestedReportId
+    );
+
+    if (matchingReport) {
+      handleViewReport(matchingReport);
+    }
+  }, [requestedReportId, loading, reports]);
 
   async function handleViewReport(item) {
     setReportToView(item);
