@@ -921,6 +921,10 @@ def preview_saved_dataset(
     except ValueError as error:
         raise HTTPException(status_code=400, detail=str(error))
     except Exception:
+        logger.exception(
+            "Failed to preview saved dataset ID: %s",
+            dataset_id,
+        )
         raise HTTPException(
             status_code=502,
             detail="Could not retrieve or preview the saved dataset.",
@@ -1015,6 +1019,10 @@ def download_cleaned_saved_dataset(
         raise HTTPException(status_code=400, detail=str(error))
     except Exception:
         db.rollback()
+        logger.exception(
+            "Failed to clean or download saved dataset ID: %s",
+            dataset_id,
+        )
         raise HTTPException(
             status_code=502,
             detail="Could not clean or download the saved dataset.",
@@ -1367,6 +1375,10 @@ def download_dataset(
         )
 
     except Exception:
+        logger.exception(
+            "Failed to download original dataset ID: %s",
+            dataset_id,
+        )
         raise HTTPException(
             status_code=502,
             detail="Could not retrieve the original dataset."
