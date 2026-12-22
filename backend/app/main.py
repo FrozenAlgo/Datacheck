@@ -229,7 +229,7 @@ def login_user(
             headers={"WWW-Authenticate": "Bearer"},
         )
 
-    token = create_access_token(user.id)
+    token = create_access_token(user.id, user.session_version)
 
     return {
         "access_token": token,
@@ -311,6 +311,7 @@ def change_password(
         )
 
     current_user.password_hash = hash_password(data.new_password)
+    current_user.session_version += 1
 
     try:
         db.commit()
@@ -321,7 +322,16 @@ def change_password(
             detail="Could not update your password.",
         )
 
-    return {"message": "Password updated successfully."}
+    new_token = create_access_token(
+        current_user.id,
+        current_user.session_version,
+    )
+
+    return {
+        "message": "Password updated successfully.",
+        "access_token": new_token,
+        "token_type": "bearer",
+    }
 
 
 

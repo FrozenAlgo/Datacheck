@@ -1,4 +1,4 @@
-import { getToken, clearToken } from "./auth";
+import { getToken, clearToken, saveToken } from "./auth";
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000";
 
 export function getApiUrl() {
@@ -304,7 +304,16 @@ export async function changePassword(currentPassword, newPassword) {
     }),
   });
 
-  return parseResponse(response, "Could not update password.");
+  const data = await parseResponse(
+    response,
+    "Could not update password."
+  );
+
+  if (data.access_token) {
+    saveToken(data.access_token);
+  }
+
+  return data;
 }
 
 

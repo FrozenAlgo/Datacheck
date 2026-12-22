@@ -23,6 +23,12 @@ class User(Base):
     full_name = Column(String(150), nullable=True)
     email = Column(String(255), unique=True, index=True, nullable=False)
     password_hash = Column(String(255), nullable=False)
+    session_version = Column(
+        Integer,
+        default=0,
+        nullable=False,
+        server_default="0",
+    )
     is_active = Column(Boolean, default=True, nullable=False)
     plan_id = Column(
         Integer,

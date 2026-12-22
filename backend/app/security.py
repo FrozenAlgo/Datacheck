@@ -33,18 +33,18 @@ def verify_password(password: str, hashed_password: str) -> bool:
     return password_hash.verify(password, hashed_password)
 
 
-def create_access_token(user_id: int) -> str:
+def create_access_token(user_id: int, session_version: int) -> str:
     expires = datetime.now(timezone.utc) + timedelta(
         minutes=ACCESS_TOKEN_EXPIRE_MINUTES
     )
 
     payload = {
         "sub": str(user_id),
+        "sv": session_version,
         "exp": expires,
     }
 
     return jwt.encode(payload, SECRET_KEY, algorithm=ALGORITHM)
-
 
 def get_current_user(
     token: str = Depends(oauth2_scheme),
@@ -72,6 +72,11 @@ def get_current_user(
     ).first()
 
     if not user:
+        raise credentials_error
+
+    token_version = payload.get("sv")
+
+    if token_version != user.session_version:
         raise credentials_error
 
     return user
