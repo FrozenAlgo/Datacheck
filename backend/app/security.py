@@ -1,4 +1,4 @@
-
+import re
 import os
 from datetime import datetime, timedelta, timezone
 
@@ -32,6 +32,23 @@ def hash_password(password: str) -> str:
 def verify_password(password: str, hashed_password: str) -> bool:
     return password_hash.verify(password, hashed_password)
 
+def validate_password_strength(password: str) -> str | None:
+    if len(password) < 8:
+        return "Password must be at least 8 characters."
+
+    if not re.search(r"[A-Z]", password):
+        return "Password must contain at least one uppercase letter."
+
+    if not re.search(r"[a-z]", password):
+        return "Password must contain at least one lowercase letter."
+
+    if not re.search(r"[0-9]", password):
+        return "Password must contain at least one number."
+
+    if not re.search(r"[^A-Za-z0-9\s]", password):
+        return "Password must contain at least one special character."
+
+    return None
 
 def create_access_token(user_id: int, session_version: int) -> str:
     expires = datetime.now(timezone.utc) + timedelta(

@@ -38,6 +38,7 @@ from app.security import (
     verify_password,
     create_access_token,
     get_current_user,
+    validate_password_strength,
 )
 
 from reportlab.lib import colors
