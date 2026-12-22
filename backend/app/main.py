@@ -165,6 +165,13 @@ def register_user(
     db: Session = Depends(get_db),
 ):
     email = data.email.strip().lower()
+    full_name = data.full_name.strip()
+
+    if len(full_name) < 2:
+        raise HTTPException(
+            status_code=400,
+            detail="Name must contain at least 2 non-space characters.",
+        )
 
     if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
         raise HTTPException(
@@ -202,7 +209,7 @@ def register_user(
         )
 
     user = User(
-        full_name=data.full_name.strip(),
+        full_name=full_name,
         email=email,
         password_hash=hash_password(data.password),
         plan=free_plan,
