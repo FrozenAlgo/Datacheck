@@ -42,6 +42,7 @@ export default function CleaningPage() {
   const [downloadingJob, setDownloadingJob] = useState(null);
 
   const [error, setError] = useState("");
+  const [failedAction, setFailedAction] = useState("");
 
   const activeFile = localFile || workspaceFile;
 
@@ -71,6 +72,7 @@ export default function CleaningPage() {
 
     setCleaning(true);
     setError("");
+    setFailedAction("");
 
     try {
       const data = activeFile
@@ -80,6 +82,7 @@ export default function CleaningPage() {
       setCleaningResult(data.summary, data.preview || []);
     } catch (err) {
       setError(formatError(err));
+      setFailedAction("preview");
     } finally {
       setCleaning(false);
     }
@@ -98,6 +101,7 @@ export default function CleaningPage() {
 
     setDownloading(true);
     setError("");
+    setFailedAction("");
 
     try {
       const blob = activeFile
@@ -120,6 +124,7 @@ export default function CleaningPage() {
       URL.revokeObjectURL(url);
     } catch (err) {
       setError(formatError(err));
+      setFailedAction("download");
     } finally {
       setDownloading(false);
     }
@@ -324,14 +329,37 @@ export default function CleaningPage() {
           </div>
 
           {error && (
-            <div className="p-3 rounded-md bg-error-container text-on-error-container text-[13px]">
-              {error}
+            <div
+              role="alert"
+              className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 p-4 rounded-lg bg-error-container text-on-error-container"
+            >
+              <div className="flex items-start gap-3">
+                <span className="material-symbols-outlined text-[22px]">
+                  error
+                </span>
+
+                <div>
+                  <p className="text-[13px] font-semibold">
+                    Cleaning couldn't be completed
+                  </p>
+                  <p className="mt-1 text-[12px]">{error}</p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={failedAction === "download" ? handleDownload : handlePreview}
+                disabled={cleaning || downloading}
+                className="shrink-0 px-3 py-2 rounded-md bg-error text-white text-[12px] font-medium hover:opacity-90 disabled:opacity-50"
+              >
+                {cleaning || downloading ? "Retrying..." : "Try again"}
+              </button>
             </div>
           )}
         </section>
 
         <section className="lg:col-span-7 p-5 rounded-xl bg-surface-container-lowest border border-outline-variant shadow-[var(--shadow-sm)] flex flex-col gap-4 min-h-[320px]">
-          {!summary && (
+          {!summary && !error && (
             <div className="flex-1 flex flex-col items-center justify-center text-center gap-2 text-on-surface-variant">
               <span className="material-symbols-outlined text-[32px]">cleaning_services</span>
               <p className="text-[14px]">

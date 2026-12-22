@@ -175,7 +175,7 @@ export default function AnalysisPage() {
                 setFile(f);
                 setError("");
               }}
-              className="block w-full text-[13px] text-on-surface file:mr-3 file:px-3 file:py-2 file:rounded-md file:border-0 file:bg-primary-container file:text-on-primary-container file:text-[13px] file:font-medium hover:file:opacity-85 hover:file:bg-primary-container/70 hover:file:transition-all hover:file:duration-300 "
+              className="block w-full text-[13px] text-on-surface file:mr-3 file:px-3 file:py-2 file:rounded-md file:border-0 file:bg-primary-container file:text-on-primary-container file:text-[13px] file:font-medium hover:file:opacity-85 hover:file:bg-primary-container/70 hover:file:transition-all hover:file:duration-300 cursor-pointer"
             />
           </label>
           <button
