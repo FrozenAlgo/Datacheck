@@ -14,14 +14,42 @@ export default function LoginPage() {
     const [showPassword, setShowPassword] = useState(false);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState("");
+    const [emailError, setEmailError] = useState("");
+    const [passwordError, setPasswordError] = useState("");
 
     async function handleSubmit(e) {
         e.preventDefault();
+
         setError("");
+        setEmailError("");
+        setPasswordError("");
+
+        const normalizedEmail = email.trim().toLowerCase();
+
+        let isValid = true;
+
+        const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+        if (!normalizedEmail) {
+            setEmailError("Email is required.");
+            isValid = false;
+        } else if (!emailPattern.test(normalizedEmail)) {
+            setEmailError("Please enter a valid email address.");
+            isValid = false;
+        }
+
+        if (!password) {
+            setPasswordError("Password is required.");
+            isValid = false;
+        }
+
+        if (!isValid) return;
+
+        setEmail(normalizedEmail);
         setLoading(true);
 
         try {
-            await loginUser(email, password);
+            await loginUser(normalizedEmail, password);
 
             clearWorkspace();
 
@@ -69,7 +97,7 @@ export default function LoginPage() {
                         <div className="h-px flex-1 bg-outline-variant" />
                     </div>
 
-                    <form onSubmit={handleSubmit} className="space-y-5">
+                    <form onSubmit={handleSubmit} noValidate className="space-y-5">
                         <div className="space-y-2">
                             <label
                                 htmlFor="email"
@@ -80,13 +108,23 @@ export default function LoginPage() {
                             <input
                                 id="email"
                                 type="email"
+                                aria-invalid={!!emailError}
                                 required
                                 autoComplete="email"
                                 placeholder="you@example.com"
                                 value={email}
-                                onChange={(e) => setEmail(e.target.value)}
+                                onChange={(e) => {
+                                    setEmail(e.target.value);
+                                    setEmailError("");
+                                    setError("");
+                                }}
                                 className={inputClass}
                             />
+                            {emailError && (
+                                <p className="text-sm text-red-600" role="alert">
+                                    {emailError}
+                                </p>
+                            )}
                         </div>
 
                         <div className="space-y-2">
@@ -104,12 +142,22 @@ export default function LoginPage() {
                                     id="password"
                                     type={showPassword ? "text" : "password"}
                                     required
+                                    aria-invalid={!!passwordError}
                                     autoComplete="current-password"
                                     placeholder="Enter your password"
                                     value={password}
-                                    onChange={(e) => setPassword(e.target.value)}
+                                    onChange={(e) => {
+                                        setPassword(e.target.value);
+                                        setPasswordError("");
+                                        setError("");
+                                    }}
                                     className={`${inputClass} pr-20`}
                                 />
+                                {passwordError && (
+                                    <p className="text-sm text-red-600" role="alert">
+                                        {passwordError}
+                                    </p>
+                                )}
 
                                 <button
                                     type="button"
