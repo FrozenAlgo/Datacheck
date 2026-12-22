@@ -745,6 +745,10 @@ def reanalyze_saved_dataset(
 
     except Exception:
         db.rollback()
+        logger.exception(
+            "Failed to retrieve or re-analyze dataset ID: %s",
+            dataset_id,
+        )
         raise HTTPException(
             status_code=502,
             detail="Could not retrieve or re-analyze the saved dataset.",
