@@ -60,8 +60,14 @@ export default function RegisterPage() {
             errors.password = "Password must be at least 8 characters.";
         } else if (password.length > 128) {
             errors.password = "Password cannot exceed 128 characters.";
-        } else if (!/[A-Z]/.test(password) || !/[a-z]/.test(password) || !/[0-9]/.test(password)) {
-            errors.password = "Use uppercase, lowercase, and at least one number.";
+        } else if (!/[A-Z]/.test(password)) {
+            errors.password = "Password must contain at least one uppercase letter.";
+        } else if (!/[a-z]/.test(password)) {
+            errors.password = "Password must contain at least one lowercase letter.";
+        } else if (!/[0-9]/.test(password)) {
+            errors.password = "Password must contain at least one number.";
+        } else if (!/[^A-Za-z0-9\s]/.test(password)) {
+            errors.password = "Password must contain at least one special character.";
         }
 
         if (!confirmPassword) {

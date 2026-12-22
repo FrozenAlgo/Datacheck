@@ -158,6 +158,14 @@ def register_user(
             status_code=400,
             detail="Please enter a valid email address.",
         )
+    
+    password_error = validate_password_strength(data.password)
+
+    if password_error:
+        raise HTTPException(
+            status_code=400,
+            detail=password_error,
+        )
 
     existing_user = db.query(User).filter(
         User.email == email
@@ -311,6 +319,13 @@ def change_password(
             detail="Your new password must be different.",
         )
 
+    password_error = validate_password_strength(data.new_password)
+
+    if password_error:
+        raise HTTPException(
+            status_code=400,
+            detail=password_error,
+        )
     current_user.password_hash = hash_password(data.new_password)
     current_user.session_version += 1
 

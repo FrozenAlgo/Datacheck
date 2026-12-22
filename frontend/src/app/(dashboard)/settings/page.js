@@ -71,7 +71,27 @@ export default function SettingsPage() {
     setSuccess("");
 
     if (newPassword.length < 8) {
-      setError("New password must be at least 8 characters.");
+      setError("Password must be at least 8 characters.");
+      return;
+    }
+
+    if (!/[A-Z]/.test(newPassword)) {
+      setError("Password must contain at least one uppercase letter.");
+      return;
+    }
+
+    if (!/[a-z]/.test(newPassword)) {
+      setError("Password must contain at least one lowercase letter.");
+      return;
+    }
+
+    if (!/[0-9]/.test(newPassword)) {
+      setError("Password must contain at least one number.");
+      return;
+    }
+
+    if (!/[^A-Za-z0-9\s]/.test(newPassword)) {
+      setError("Password must contain at least one special character.");
       return;
     }
 
@@ -225,6 +245,9 @@ export default function SettingsPage() {
               className={inputClass}
               placeholder="At least 8 characters"
             />
+            <p className="text-[11px] text-on-surface-variant mt-1">
+              Must contain 8 characters, uppercase, lowercase, a number, and a special character.
+            </p>
           </div>
 
           <div>
