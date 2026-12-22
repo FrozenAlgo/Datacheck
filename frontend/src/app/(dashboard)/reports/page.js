@@ -55,7 +55,10 @@ export default function ReportsPage() {
   const [selectedReport, setSelectedReport] = useState(null);
   const [reportLoading, setReportLoading] = useState(false);
   const [reportError, setReportError] = useState("");
+  const [reportToView, setReportToView] = useState(null);
   const [downloadingReportId, setDownloadingReportId] = useState(null);
+  const [downloadError, setDownloadError] = useState("");
+  const [failedDownloadReport, setFailedDownloadReport] = useState(null);
 
   const loadReports = useCallback(async () => {
     setLoading(true);
@@ -76,6 +79,7 @@ export default function ReportsPage() {
   }, [loadReports]);
 
   async function handleViewReport(item) {
+    setReportToView(item);
     setReportLoading(true);
     setReportError("");
     setSelectedReport(null);
@@ -95,6 +99,8 @@ export default function ReportsPage() {
   }
 
   async function handleDownloadPdf(item) {
+    setDownloadError("");
+    setFailedDownloadReport(null);
     setDownloadingReportId(item.id);
     setError("");
 
@@ -112,7 +118,8 @@ export default function ReportsPage() {
 
       window.URL.revokeObjectURL(url);
     } catch (err) {
-      setError(formatError(err));
+      setDownloadError(formatError(err));
+      setFailedDownloadReport(item);
     } finally {
       setDownloadingReportId(null);
     }
@@ -186,11 +193,52 @@ export default function ReportsPage() {
       </section>
 
       {error && (
-        <div className="p-3 rounded-lg bg-error-container text-on-error-container text-[13px]">
-          {error}
+        <div
+          role="alert"
+          className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 p-4 rounded-lg bg-error-container text-on-error-container"
+        >
+          <div>
+            <p className="text-[13px] font-semibold">
+              Reports couldn't be loaded
+            </p>
+            <p className="mt-1 text-[12px]">{error}</p>
+          </div>
+
+          <button
+            type="button"
+            onClick={loadReports}
+            disabled={loading}
+            className="shrink-0 px-3 py-2 rounded-md bg-error text-white text-[12px] font-medium disabled:opacity-50"
+          >
+            {loading ? "Retrying..." : "Try again"}
+          </button>
         </div>
       )}
+      {downloadError && (
+        <div
+          role="alert"
+          className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 p-4 rounded-lg bg-error-container text-on-error-container"
+        >
+          <div>
+            <p className="text-[13px] font-semibold">
+              PDF download couldn't be completed
+            </p>
+            <p className="mt-1 text-[12px]">{downloadError}</p>
+          </div>
 
+          <button
+            type="button"
+            onClick={() =>
+              failedDownloadReport &&
+              handleDownloadPdf(failedDownloadReport)
+            }
+            disabled={downloadingReportId !== null || !failedDownloadReport}
+            className="shrink-0 px-3 py-2 rounded-md bg-error text-white text-[12px] font-medium disabled:opacity-50"
+          >
+            {downloadingReportId !== null ? "Retrying..." : "Try again"}
+          </button>
+        </div>
+      )}
       {loading ? (
         <section className="p-12 rounded-xl bg-surface-container-lowest border border-outline-variant text-center">
           <span className="material-symbols-outlined text-3xl text-primary animate-spin">
@@ -200,7 +248,7 @@ export default function ReportsPage() {
             Loading saved reports...
           </p>
         </section>
-      ) : filteredReports.length === 0 ? (
+      ) : !error && filteredReports.length === 0 ? (
         <section className="p-10 rounded-xl bg-surface-container-lowest border border-outline-variant text-center">
           <span className="material-symbols-outlined text-[32px] text-on-surface-variant">
             {reports.length === 0 ? "summarize" : "search_off"}
@@ -342,9 +390,24 @@ export default function ReportsPage() {
                   Loading saved report...
                 </p>
               ) : reportError ? (
-                <p className="p-3 rounded-lg bg-error-container text-on-error-container text-[13px]">
-                  {reportError}
-                </p>
+                <div
+                  role="alert"
+                  className="p-4 rounded-lg bg-error-container text-on-error-container"
+                >
+                  <p className="text-[13px] font-semibold">
+                    Report couldn't be loaded
+                  </p>
+                  <p className="mt-1 text-[12px]">{reportError}</p>
+
+                  <button
+                    type="button"
+                    onClick={() => reportToView && handleViewReport(reportToView)}
+                    disabled={reportLoading || !reportToView}
+                    className="mt-3 px-3 py-2 rounded-md bg-error text-white text-[12px] font-medium disabled:opacity-50"
+                  >
+                    Try again
+                  </button>
+                </div>
               ) : report ? (
                 <>
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
