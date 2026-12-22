@@ -99,6 +99,7 @@ export async function previewCleaning(file, options) {
 
   const response = await fetch(`${API_URL}/clean/preview`, {
     method: "POST",
+    headers: authHeaders(),
     body: formData,
   });
 

@@ -736,6 +736,7 @@ async def clean_preview(
     constant_value: str = Form("Unknown"),
     trim_whitespace: bool = Form(False),
     drop_columns: str = Form("[]"),
+    current_user: User = Depends(get_current_user),
 ):
     try:
         contents = await file.read()
