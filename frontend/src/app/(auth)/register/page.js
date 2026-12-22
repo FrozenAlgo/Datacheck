@@ -12,18 +12,75 @@ export default function RegisterPage() {
     const [fullName, setFullName] = useState("");
     const [email, setEmail] = useState("");
     const [password, setPassword] = useState("");
+    const [confirmPassword, setConfirmPassword] = useState("");
     const [showPassword, setShowPassword] = useState(false);
+    const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+
+    const [fieldErrors, setFieldErrors] = useState({
+        fullName: "",
+        email: "",
+        password: "",
+        confirmPassword: "",
+    });
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState("");
 
     async function handleSubmit(e) {
         e.preventDefault();
+
         setError("");
+
+        const normalizedName = fullName.trim();
+        const normalizedEmail = email.trim().toLowerCase();
+
+        const errors = {
+            fullName: "",
+            email: "",
+            password: "",
+            confirmPassword: "",
+        };
+
+        const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+        if (!normalizedName) {
+            errors.fullName = "Full name is required.";
+        } else if (normalizedName.length < 2) {
+            errors.fullName = "Name must contain at least 2 characters.";
+        }
+
+        if (!normalizedEmail) {
+            errors.email = "Email is required.";
+        } else if (!emailPattern.test(normalizedEmail)) {
+            errors.email = "Please enter a valid email address.";
+        }
+
+        if (!password) {
+            errors.password = "Password is required.";
+        } else if (password.length < 8) {
+            errors.password = "Password must be at least 8 characters.";
+        } else if (password.length > 128) {
+            errors.password = "Password cannot exceed 128 characters.";
+        } else if (!/[A-Z]/.test(password) || !/[a-z]/.test(password) || !/[0-9]/.test(password)) {
+            errors.password = "Use uppercase, lowercase, and at least one number.";
+        }
+
+        if (!confirmPassword) {
+            errors.confirmPassword = "Please confirm your password.";
+        } else if (password !== confirmPassword) {
+            errors.confirmPassword = "Passwords do not match.";
+        }
+
+        setFieldErrors(errors);
+
+        if (Object.values(errors).some(Boolean)) return;
+
+        setFullName(normalizedName);
+        setEmail(normalizedEmail);
         setLoading(true);
 
         try {
-            await registerUser(fullName, email, password);
-            await loginUser(email, password);
+            await registerUser(normalizedName, normalizedEmail, password);
+            await loginUser(normalizedEmail, password);
 
             clearWorkspace();
 
@@ -71,7 +128,7 @@ export default function RegisterPage() {
                         <div className="h-px flex-1 bg-outline-variant" />
                     </div>
 
-                    <form onSubmit={handleSubmit} className="space-y-5">
+                    <form onSubmit={handleSubmit} noValidate className="space-y-5">
                         <div className="space-y-2">
                             <label
                                 htmlFor="fullName"
@@ -88,9 +145,18 @@ export default function RegisterPage() {
                                 autoComplete="name"
                                 placeholder="Your full name"
                                 value={fullName}
-                                onChange={(e) => setFullName(e.target.value)}
+                                onChange={(e) => {
+                                    setFullName(e.target.value);
+                                    setFieldErrors((prev) => ({ ...prev, fullName: "" }));
+                                    setError("");
+                                }}
                                 className={inputClass}
                             />
+                            {fieldErrors.fullName && (
+                                <p className="text-sm text-red-600" role="alert">
+                                    {fieldErrors.fullName}
+                                </p>
+                            )}
                         </div>
 
                         <div className="space-y-2">
@@ -107,9 +173,18 @@ export default function RegisterPage() {
                                 autoComplete="email"
                                 placeholder="you@example.com"
                                 value={email}
-                                onChange={(e) => setEmail(e.target.value)}
+                                onChange={(e) => {
+                                    setEmail(e.target.value);
+                                    setFieldErrors((prev) => ({ ...prev, email: "" }));
+                                    setError("");
+                                }}
                                 className={inputClass}
                             />
+                            {fieldErrors.email && (
+                                <p className="text-sm text-red-600" role="alert">
+                                    {fieldErrors.email}
+                                </p>
+                            )}
                         </div>
 
                         <div className="space-y-2">
@@ -125,15 +200,28 @@ export default function RegisterPage() {
                                     id="password"
                                     type={showPassword ? "text" : "password"}
                                     required
+                                    aria-invalid={!!fieldErrors.password}
                                     minLength={8}
                                     maxLength={128}
                                     autoComplete="new-password"
                                     placeholder="At least 8 characters"
                                     value={password}
-                                    onChange={(e) => setPassword(e.target.value)}
+                                    onChange={(e) => {
+                                        setPassword(e.target.value);
+                                        setFieldErrors((prev) => ({ ...prev, password: "" }));
+                                        setFieldErrors((prev) => ({
+                                            ...prev,
+                                            confirmPassword: "",
+                                        }));
+                                        setError("");
+                                    }}
                                     className={`${inputClass} pr-20`}
                                 />
-
+                                {fieldErrors.password && (
+                                    <p className="text-sm text-red-600" role="alert">
+                                        {fieldErrors.password}
+                                    </p>
+                                )}
                                 <button
                                     type="button"
                                     onClick={() => setShowPassword(!showPassword)}
@@ -143,7 +231,51 @@ export default function RegisterPage() {
                                 </button>
                             </div>
                         </div>
+                        <div className="space-y-2">
+                            <label
+                                htmlFor="confirmPassword"
+                                className="text-sm font-medium text-on-surface"
+                            >
+                                Confirm password
+                            </label>
 
+                            <div className="relative">
+                                <input
+                                    id="confirmPassword"
+                                    type={showConfirmPassword ? "text" : "password"}
+                                    required
+                                    autoComplete="new-password"
+                                    placeholder="Re-enter your password"
+                                    value={confirmPassword}
+                                    onChange={(e) => {
+                                        setConfirmPassword(e.target.value);
+                                        setFieldErrors((prev) => ({
+                                            ...prev,
+                                            confirmPassword: "",
+                                        }));
+                                        setError("");
+                                    }}
+                                    aria-invalid={!!fieldErrors.confirmPassword}
+                                    className={`${inputClass} pr-20`}
+                                />
+
+                                <button
+                                    type="button"
+                                    onClick={() =>
+                                        setShowConfirmPassword(!showConfirmPassword)
+                                    }
+                                    className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-medium text-primary hover:opacity-75"
+                                >
+                                    {showConfirmPassword ? "Hide" : "Show"}
+                                </button>
+                            </div>
+
+                            {fieldErrors.confirmPassword && (
+                                <p className="text-sm text-red-600" role="alert">
+                                    {fieldErrors.confirmPassword}
+                                </p>
+                            )}
+                        </div>
                         {error && (
                             <div
                                 role="alert"
