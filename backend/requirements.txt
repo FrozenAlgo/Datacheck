@@ -12,3 +12,4 @@ pwdlib[argon2]
 PyJWT[crypto]
 reportlab
 boto3
+slowapi

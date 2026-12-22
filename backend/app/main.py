@@ -15,6 +15,10 @@ from fastapi import (
 )
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
+from fastapi import Request
+from slowapi import Limiter, _rate_limit_exceeded_handler
+from slowapi.errors import RateLimitExceeded
+from slowapi.util import get_remote_address
 from sqlalchemy.orm import Session
 from datetime import datetime, timedelta, timezone
 from app.cleaner import clean_dataframe
@@ -99,6 +103,13 @@ app = FastAPI(
     description="A data quality and cleaning platform.",
     version="0.1.0",
 )
+limiter = Limiter(key_func=get_remote_address)
+
+app.state.limiter = limiter
+app.add_exception_handler(
+    RateLimitExceeded,
+    _rate_limit_exceeded_handler,
+)
 class RegisterRequest(BaseModel):
     full_name: str = Field(min_length=2, max_length=150)
     email: str = Field(min_length=5, max_length=255)
@@ -147,7 +158,9 @@ def health_check():
 
 
 @app.post("/auth/register", status_code=201)
+@limiter.limit("3/hour")
 def register_user(
+    request: Request,
     data: RegisterRequest,
     db: Session = Depends(get_db),
 ):
@@ -217,7 +230,9 @@ def register_user(
 
 
 @app.post("/auth/login")
+@limiter.limit("5/minute")
 def login_user(
+    request: Request,
     form_data: OAuth2PasswordRequestForm = Depends(),
     db: Session = Depends(get_db),
 ):
