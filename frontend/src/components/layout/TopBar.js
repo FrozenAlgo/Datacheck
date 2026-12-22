@@ -1,8 +1,94 @@
 "use client";
 
+import { useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import ThemeToggle from "@/components/theme/ThemeToggle";
+import { fetchDatasets, fetchReports, formatError } from "@/lib/api";
 
 export default function TopBar({ title = "Overview", onMenuClick }) {
+  const router = useRouter();
+  const searchRef = useRef(null);
+
+  const [search, setSearch] = useState("");
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [datasets, setDatasets] = useState([]);
+  const [reports, setReports] = useState([]);
+  const [searchLoading, setSearchLoading] = useState(false);
+  const [searchError, setSearchError] = useState("");
+  const [searchLoaded, setSearchLoaded] = useState(false);
+
+  useEffect(() => {
+    function handleKeyDown(event) {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        setSearchOpen(true);
+        searchRef.current?.focus();
+      }
+
+      if (event.key === "Escape") {
+        setSearchOpen(false);
+      }
+    }
+
+    window.addEventListener("keydown", handleKeyDown);
+
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, []);
+
+  async function loadSearchData() {
+    if (searchLoaded || searchLoading) return;
+
+    setSearchLoading(true);
+    setSearchError("");
+
+    try {
+      const [datasetData, reportData] = await Promise.all([
+        fetchDatasets(),
+        fetchReports(),
+      ]);
+
+      setDatasets(Array.isArray(datasetData) ? datasetData : []);
+      setReports(Array.isArray(reportData) ? reportData : []);
+      setSearchLoaded(true);
+    } catch (err) {
+      setSearchError(formatError(err));
+    } finally {
+      setSearchLoading(false);
+    }
+  }
+
+  function handleSearchChange(value) {
+    setSearch(value);
+    setSearchOpen(true);
+  }
+
+  const normalizedSearch = search.trim().toLowerCase();
+
+  const filteredDatasets = normalizedSearch
+    ? datasets.filter((item) =>
+      item.filename?.toLowerCase().includes(normalizedSearch)
+    )
+    : [];
+
+  const filteredReports = normalizedSearch
+    ? reports.filter((item) =>
+      item.filename?.toLowerCase().includes(normalizedSearch)
+    )
+    : [];
+
+  function openDataset(dataset) {
+    setSearchOpen(false);
+    setSearch("");
+    router.push("/datasets");
+  }
+
+  function openReport(report) {
+    setSearchOpen(false);
+    setSearch("");
+    router.push("/reports");
+  }
   return (
     <header className="sticky top-0 z-20 h-14 px-4 lg:px-6 bg-surface-container-lowest border-b border-outline-variant flex items-center justify-between gap-4">
       <div className="flex items-center gap-3 min-w-0">
@@ -33,6 +119,13 @@ export default function TopBar({ title = "Overview", onMenuClick }) {
           <span className="material-symbols-outlined text-[16px] text-on-surface-variant" aria-hidden="true">search</span>
           <input
             type="search"
+            ref={searchRef}
+            value={search}
+            onFocus={() => {
+              setSearchOpen(true);
+              loadSearchData();
+            }}
+            onChange={(e) => handleSearchChange(e.target.value)}
             aria-label="Search datasets, columns, or reports"
             placeholder="Search datasets..."
             className="w-full bg-transparent border-0 p-0 text-[13px] text-on-surface placeholder:text-on-surface-variant focus:outline-none focus:ring-0"
