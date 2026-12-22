@@ -737,9 +737,53 @@ async def clean_preview(
     trim_whitespace: bool = Form(False),
     drop_columns: str = Form("[]"),
     current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+    
 ):
     try:
-        contents = await file.read()
+        locked_user = (
+            db.query(User)
+            .filter(User.id == current_user.id)
+            .first()
+        )
+
+        if not locked_user or not locked_user.is_active:
+            raise HTTPException(
+                status_code=401,
+                detail="Your account is unavailable."
+            )
+
+        plan = locked_user.plan
+
+        if not plan or not plan.is_active:
+            raise HTTPException(
+                status_code=403,
+                detail="Your account does not have an active plan."
+            )
+
+        chunks = []
+        total_size = 0
+
+        while True:
+            remaining = plan.max_file_size_bytes + 1 - total_size
+            chunk = await file.read(min(1024 * 1024, remaining))
+
+            if not chunk:
+                break
+
+            chunks.append(chunk)
+            total_size += len(chunk)
+
+            if total_size > plan.max_file_size_bytes:
+                raise HTTPException(
+                    status_code=413,
+                    detail=(
+                        f"File exceeds your plan's maximum file size "
+                        f"of {plan.max_file_size_bytes // (1024 * 1024)} MB."
+                    )
+                )
+
+        contents = b"".join(chunks)
         df = load_dataframe(contents, file.filename or "")
 
         try:
