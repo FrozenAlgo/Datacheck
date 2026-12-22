@@ -107,6 +107,8 @@ export default function CleaningPage() {
       const blob = activeFile
         ? await downloadCleanedFile(activeFile, options(), datasetId)
         : await downloadCleanedSavedDataset(datasetId, options());
+      const historyData = await fetchCleaningHistory(datasetId);
+      setHistory(historyData.history || []);
 
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");

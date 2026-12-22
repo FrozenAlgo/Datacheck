@@ -1148,11 +1148,22 @@ async def clean_download(
         db.rollback()
         raise
 
-    except Exception:
+    except ValueError:
         db.rollback()
         raise HTTPException(
             status_code=400,
             detail="Cleaning download failed. Check the uploaded file and options."
+        )
+
+    except Exception:
+        db.rollback()
+        logger.exception(
+            "Failed to clean and download uploaded dataset for user ID: %s",
+            current_user.id,
+        )
+        raise HTTPException(
+            status_code=502,
+            detail="Could not process the cleaning download.",
         )
 
 
@@ -1260,6 +1271,10 @@ def download_cleaning_job(
         )
 
     except Exception:
+        logger.exception(
+            "Failed to download cleaning job ID: %s",
+            job_id,
+        )
         raise HTTPException(
             status_code=502,
             detail="Could not retrieve the cleaned file from storage.",
