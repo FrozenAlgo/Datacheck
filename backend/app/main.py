@@ -43,6 +43,7 @@ from app.security import (
     create_access_token,
     get_current_user,
     validate_password_strength,
+    DUMMY_PASSWORD_HASH,
 )
 
 from reportlab.lib import colors
@@ -249,11 +250,16 @@ def login_user(
         User.email == email
     ).first()
 
-    if (
-        not user
-        or not user.is_active
-        or not verify_password(form_data.password, user.password_hash)
-    ):
+    password_hash_to_check = (
+        user.password_hash if user else DUMMY_PASSWORD_HASH
+    )
+
+    password_valid = verify_password(
+        form_data.password,
+        password_hash_to_check,
+    )
+
+    if not user or not user.is_active or not password_valid:
         raise HTTPException(
             status_code=401,
             detail="Incorrect email or password.",

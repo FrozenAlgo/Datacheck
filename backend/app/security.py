@@ -31,7 +31,9 @@ def hash_password(password: str) -> str:
 
 def verify_password(password: str, hashed_password: str) -> bool:
     return password_hash.verify(password, hashed_password)
-
+DUMMY_PASSWORD_HASH = hash_password(
+    "DataCheck-Dummy-Password-Not-For-Login-2026!"
+)
 def validate_password_strength(password: str) -> str | None:
     if len(password) < 8:
         return "Password must be at least 8 characters."
