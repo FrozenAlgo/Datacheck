@@ -532,7 +532,10 @@ async def analyze_file(
             try:
                 delete_file(storage_key)
             except Exception:
-                pass
+                logger.exception(
+                    "Failed to clean up uploaded dataset after database failure: %s",
+                    storage_key,
+                )
 
         raise HTTPException(
             status_code=500,
@@ -611,7 +614,10 @@ def save_cleaning_job(
             try:
                 delete_file(storage_key)
             except Exception:
-                pass
+                logger.exception(
+                    "Failed to clean up cleaning output after database failure: %s",
+                    storage_key,
+                )
 
         raise
 
