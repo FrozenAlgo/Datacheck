@@ -1,6 +1,7 @@
 import os
 import ast
 import json
+
 from io import BytesIO, StringIO
 
 import pandas as pd
@@ -54,6 +55,12 @@ from xml.sax.saxutils import escape
 
 from app.storage import upload_file, download_file, delete_file
 from sqlalchemy import func
+
+
+import logging
+logger = logging.getLogger(__name__)
+
+
 
 def parse_drop_columns(value):
     """Accept JSON lists, Python-style lists, or comma-separated names."""
@@ -1620,7 +1627,7 @@ def delete_dataset(
             detail="Dataset not found."
         )
 
-    # Collect the original file and all saved cleaning outputs.
+    # Collect all associated R2 files before deleting DB records.
     storage_keys = []
 
     if dataset.storage_key:
@@ -1636,19 +1643,7 @@ def delete_dataset(
         if job.output_storage_key:
             storage_keys.append(job.output_storage_key)
 
-    # Remove stored files before deleting the database records.
-    try:
-        for storage_key in storage_keys:
-            delete_file(storage_key)
-    except Exception:
-        raise HTTPException(
-            status_code=502,
-            detail=(
-                "Could not delete all dataset files from storage. "
-                "Dataset was not deleted."
-            )
-        )
-
+    # Delete database records first.
     try:
         db.delete(dataset)
         db.commit()
@@ -1659,10 +1654,21 @@ def delete_dataset(
             detail="Could not delete the dataset record."
         )
 
+    # Clean up R2 files after successful database deletion.
+    for storage_key in storage_keys:
+        try:
+            delete_file(storage_key)
+        except Exception:
+            logger.exception(
+                "Could not delete R2 object: %s",
+                storage_key,
+            )
+
     return {
         "message": "Dataset and associated files deleted successfully.",
         "dataset_id": dataset_id,
     }
+    
     
     
 @app.get("/dashboard/stats")
