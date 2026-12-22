@@ -1603,7 +1603,6 @@ def download_report_pdf(
     )
 
 
-
 @app.delete("/datasets/{dataset_id}")
 def delete_dataset(
     dataset_id: int,
@@ -1621,15 +1620,34 @@ def delete_dataset(
             detail="Dataset not found."
         )
 
-    # Remove the original file from R2 if one exists.
+    # Collect the original file and all saved cleaning outputs.
+    storage_keys = []
+
     if dataset.storage_key:
-        try:
-            delete_file(dataset.storage_key)
-        except Exception:
-            raise HTTPException(
-                status_code=502,
-                detail="Could not delete the original file from storage. Dataset was not deleted."
+        storage_keys.append(dataset.storage_key)
+
+    cleaning_jobs = (
+        db.query(CleaningJob)
+        .filter(CleaningJob.dataset_id == dataset.id)
+        .all()
+    )
+
+    for job in cleaning_jobs:
+        if job.output_storage_key:
+            storage_keys.append(job.output_storage_key)
+
+    # Remove stored files before deleting the database records.
+    try:
+        for storage_key in storage_keys:
+            delete_file(storage_key)
+    except Exception:
+        raise HTTPException(
+            status_code=502,
+            detail=(
+                "Could not delete all dataset files from storage. "
+                "Dataset was not deleted."
             )
+        )
 
     try:
         db.delete(dataset)
@@ -1642,11 +1660,11 @@ def delete_dataset(
         )
 
     return {
-        "message": "Dataset deleted successfully.",
+        "message": "Dataset and associated files deleted successfully.",
         "dataset_id": dataset_id,
     }
-
-
+    
+    
 @app.get("/dashboard/stats")
 def get_dashboard_stats(
     current_user: User = Depends(get_current_user),
