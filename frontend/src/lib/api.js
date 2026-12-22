@@ -1,4 +1,4 @@
-import { getToken } from "./auth";
+import { getToken, clearToken } from "./auth";
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000";
 
 export function getApiUrl() {
@@ -19,6 +19,12 @@ async function parseResponse(response, fallbackMessage) {
     data = await response.json();
   } catch {
     throw new Error(fallbackMessage);
+  }
+
+  if (response.status === 401 && typeof window !== "undefined") {
+    clearToken();
+    window.location.replace("/login");
+    throw new Error("Your session has expired. Please log in again.");
   }
 
   if (!response.ok) {
