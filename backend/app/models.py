@@ -129,34 +129,8 @@ class Plan(Base):
     name = Column(String(100), nullable=False)
 
     max_file_size_bytes = Column(BigInteger, nullable=False)
-    max_rows = Column(
-        BigInteger,
-        nullable=False,
-        default=1_000_000,
-        server_default="1000000",
-    )
-    max_columns = Column(
-        Integer,
-        nullable=False,
-        default=500,
-        server_default="500",
-    )
-    max_file_size_bytes = Column(BigInteger, nullable=False)
-
-    max_rows = Column(
-        BigInteger,
-        nullable=False,
-        default=1_000_000,
-        server_default="1000000",
-    )
-
-    max_columns = Column(
-        Integer,
-        nullable=False,
-        default=500,
-        server_default="500",
-    )
-
+    max_rows = Column(BigInteger, nullable=False, default=1_000_000, server_default="1000000")
+    max_columns = Column(Integer, nullable=False, default=500, server_default="500")
     max_uncompressed_file_size_bytes = Column(
         BigInteger,
         nullable=False,
@@ -164,7 +138,6 @@ class Plan(Base):
         server_default="104857600",
     )
 
-    max_datasets = Column(Integer, nullable=False)
     max_datasets = Column(Integer, nullable=False)
     max_analyses_per_period = Column(Integer, nullable=False)
     analysis_period_days = Column(Integer, nullable=False)
@@ -174,6 +147,7 @@ class Plan(Base):
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
     users = relationship("User", back_populates="plan")
+    
     
 class AnalysisUsage(Base):
     __tablename__ = "analysis_usage"
