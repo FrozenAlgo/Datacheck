@@ -3,7 +3,7 @@ import ast
 import json
 
 from io import BytesIO, StringIO
-
+from zipfile import ZipFile, BadZipFile
 import pandas as pd
 from fastapi import (
     FastAPI,
@@ -504,13 +504,7 @@ async def analyze_file(
             )
 
         # Read and analyze the uploaded dataset.
-        if extension == "csv":
-            df = pd.read_csv(BytesIO(contents))
-        else:
-            df = pd.read_excel(
-                BytesIO(contents),
-                engine="openpyxl"
-            )
+        df = load_dataframe(contents, filename, plan)
 
         if df.empty:
             raise HTTPException(
@@ -597,24 +591,58 @@ async def analyze_file(
         )
 
 
-def load_dataframe(contents, filename):
+def load_dataframe(contents, filename, plan):
     extension = filename.lower().rsplit(".", 1)[-1]
 
-    if extension == "csv":
-        return pd.read_csv(BytesIO(contents))
-
     if extension == "xlsx":
-        return pd.read_excel(
+        try:
+            with ZipFile(BytesIO(contents)) as archive:
+                uncompressed_size = sum(
+                    item.file_size for item in archive.infolist()
+                )
+
+            if uncompressed_size > plan.max_uncompressed_file_size_bytes:
+                raise HTTPException(
+                    status_code=413,
+                    detail="The XLSX file expands beyond your plan's processing limit.",
+                )
+
+        except BadZipFile:
+            raise HTTPException(
+                status_code=400,
+                detail="The XLSX file is invalid or corrupted.",
+            )
+
+        df = pd.read_excel(
             BytesIO(contents),
-            engine="openpyxl"
+            engine="openpyxl",
         )
 
-    raise HTTPException(
-        status_code=400,
-        detail="Only CSV and XLSX files are supported."
-    )
+    elif extension == "csv":
+        df = pd.read_csv(
+            BytesIO(contents),
+            nrows=plan.max_rows + 1,
+        )
 
+    else:
+        raise HTTPException(
+            status_code=400,
+            detail="Only CSV and XLSX files are supported.",
+        )
 
+    if len(df) > plan.max_rows:
+        raise HTTPException(
+            status_code=413,
+            detail=f"Dataset exceeds your plan's limit of {plan.max_rows} rows.",
+        )
+
+    if len(df.columns) > plan.max_columns:
+        raise HTTPException(
+            status_code=413,
+            detail=f"Dataset exceeds your plan's limit of {plan.max_columns} columns.",
+        )
+
+    return df
 def save_cleaning_job(
     db,
     dataset,
