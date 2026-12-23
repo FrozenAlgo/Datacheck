@@ -789,7 +789,7 @@ def reanalyze_saved_dataset(
             file_body.close()
 
         # Generate a fresh report.
-        df = load_dataframe(contents, dataset.filename)
+        df = load_dataframe(contents, dataset.filename, plan)
 
         if df.empty:
             raise HTTPException(
@@ -893,7 +893,7 @@ async def clean_preview(
                 )
 
         contents = b"".join(chunks)
-        df = load_dataframe(contents, file.filename or "")
+        df = load_dataframe(contents, file.filename or "", plan)
 
         try:
             selected_columns = parse_drop_columns(drop_columns)
@@ -961,6 +961,14 @@ def preview_saved_dataset(
 
     if not dataset:
         raise HTTPException(status_code=404, detail="Dataset not found.")
+    
+    plan = current_user.plan
+
+    if not plan or not plan.is_active:
+        raise HTTPException(
+            status_code=403,
+            detail="Your account does not have an active plan.",
+        )
 
     if not dataset.storage_key:
         raise HTTPException(
@@ -976,7 +984,7 @@ def preview_saved_dataset(
         finally:
             file_body.close()
 
-        df = load_dataframe(contents, dataset.filename)
+        df = load_dataframe(contents, dataset.filename, plan)
         selected_columns = parse_drop_columns(drop_columns)
 
         cleaned_df, summary = clean_dataframe(
@@ -1035,6 +1043,14 @@ def download_cleaned_saved_dataset(
 
     if not dataset:
         raise HTTPException(status_code=404, detail="Dataset not found.")
+    
+    plan = current_user.plan
+
+    if not plan or not plan.is_active:
+        raise HTTPException(
+            status_code=403,
+            detail="Your account does not have an active plan.",
+        )
 
     if not dataset.storage_key:
         raise HTTPException(
@@ -1050,7 +1066,7 @@ def download_cleaned_saved_dataset(
         finally:
             file_body.close()
 
-        df = load_dataframe(contents, dataset.filename)
+        df = load_dataframe(contents, dataset.filename, plan)
         selected_columns = parse_drop_columns(drop_columns)
 
         cleaned_df, summary = clean_dataframe(
@@ -1182,7 +1198,7 @@ async def clean_download(
                 )
 
         contents = b"".join(chunks)
-        df = load_dataframe(contents, file.filename or "")
+        df = load_dataframe(contents, file.filename or "", plan)
 
         try:
             selected_columns = parse_drop_columns(drop_columns)
